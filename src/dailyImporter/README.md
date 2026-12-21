@@ -24,6 +24,8 @@ src/dailyImporter/.venv/Scripts/python.exe -m pip install -r src/dailyImporter/r
 
 Daily에서 직접 저장한 기록은 Daily 또는 분석 탐색의 상세 화면에서 **수정**할 수 있습니다. 수행 내용과 결과를 수정하고 사유를 입력합니다. 검색에는 최신 버전이 표시되며, 상세의 **변경 이력**에는 이전 내용과 수정 사유가 남습니다. Excel 이관 기록의 정정은 원문 검토 화면에서 처리합니다.
 
+**KPI 관리 → KPI 추가**에서 번호, 업무 영역, 제목을 입력하면 같은 SQLite의 KPI 목록에 저장됩니다. Excel 이관에서 승인된 활동의 KPI도 이 목록에 표시됩니다. 번호의 앞자리 0을 보존하고, 이미 등록된 번호는 다시 저장하지 않습니다.
+
 ## Windows에서 시작
 
 압축을 푼 폴더의 COPY_TO_DEEPFLOW.cmd를 실행하면 C:\Users\LEEYS\Downloads\DeepFlow\DailyImporter 아래로 소스 파일만 복사한다. 대상 폴더가 이미 있으면 덮어쓰지 않고 중단한다. 복사 명령을 사용할 수 없으면 DailyImporter 폴더를 직접 옮긴다. 복사는 패키지 설치나 인터넷 연결을 수행하지 않는다. 다른 PC에서 사용한다면 복사하지 않고 해당 폴더에서 실행해도 된다.

@@ -61,6 +61,35 @@ def connect(path):
     return db
 
 
+def list_kpis(db):
+    return [
+        dict(row) for row in db.execute("SELECT no, area, title FROM kpi ORDER BY no")
+    ]
+
+
+def add_kpi(db, data):
+    if not isinstance(data, dict):
+        raise ValueError("KPI 정보를 확인하세요.")
+    raw_no, area, title = (data.get(field) for field in ("no", "area", "title"))
+    if not all(isinstance(value, str) and value.strip() for value in (raw_no, area, title)):
+        raise ValueError("KPI 번호, 업무 영역, 제목을 모두 입력하세요.")
+    identifiers = numbers(raw_no)
+    if len(identifiers) != 1 or len(identifiers[0]) > 40:
+        raise ValueError("KPI 번호를 하나만 입력하세요. 최대 40자입니다.")
+    no = identifiers[0]
+    area, title = area.strip(), title.strip()
+    if len(area) > 100 or len(title) > 200:
+        raise ValueError("업무 영역은 100자, 제목은 200자까지 입력할 수 있어요.")
+    with db:
+        inserted = db.execute(
+            "INSERT INTO kpi(no,area,title,source) VALUES(?,?,?,?) ON CONFLICT(no) DO NOTHING",
+            (no, area, title, dump({"source": "KPI 관리"})),
+        )
+        if inserted.rowcount != 1:
+            raise ValueError("이미 등록된 KPI 번호예요.")
+    return {"no": no, "area": area, "title": title}
+
+
 def save_workspace_records(db, rows):
     if not isinstance(rows, list) or not rows:
         raise ValueError("저장할 기록을 선택하세요.")

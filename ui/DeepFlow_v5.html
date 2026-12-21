@@ -58,7 +58,7 @@ function go(p){
     location.assign('./?from=workspace');
     return;
   }
-  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();}
+  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();}
 const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
@@ -111,7 +111,65 @@ function toggleKpi(index) {
   render();
   document.getElementById('kpi-toggle-' + index).focus();
 }
+async function loadKpis() {
+  const panel = $('#kpiRegistry');
+  if (!panel) return;
+  panel.textContent = 'KPI를 불러오는 중…';
+  try {
+    const response = await fetch('kpis', {cache: 'no-store'});
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>' +
+      (rows.map(row => '<article class="box"><h3>#' + esc(row.no) + ' · ' + esc(row.title) +
+        '</h3><p class="muted">' + esc(row.area) + '</p></article>').join('') ||
+        empty('등록된 KPI가 없어요.'));
+  } catch {
+    panel.innerHTML = empty('KPI 목록을 불러오지 못했어요.') + B('다시 불러오기', 'loadKpis()', 'btn sp');
+  }
+}
+
+function openKpiForm() {
+  modal('KPI 추가',
+    '<form id="newKpi" onsubmit="saveKpi(event)">' +
+      '<label class="top">KPI 번호<input name="no" maxlength="40" required></label>' +
+      '<label class="sp">업무 영역<input name="area" maxlength="100" required></label>' +
+      '<label class="sp">KPI 제목<input name="title" maxlength="200" required></label>' +
+    '</form>',
+    B('취소', 'closeModal()', 'btn') + '<button type="submit" form="newKpi" class="pri">저장</button>');
+}
+
+async function saveKpi(event) {
+  event.preventDefault();
+  if (publishing) return;
+  const button = dlg.querySelector('[form="newKpi"]');
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  publishing = true;
+  button.disabled = true;
+  try {
+    const response = await fetch('kpis', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+    });
+    const saved = await response.json();
+    if (!response.ok) {
+      $('#err').textContent = saved.error || 'KPI를 저장하지 못했어요.';
+      return;
+    }
+    dlg.close();
+    await loadKpis();
+    msg('KPI를 등록했어요.');
+  } catch {
+    $('#err').textContent = 'KPI를 저장하지 못했어요. 연결을 확인하세요.';
+  } finally {
+    publishing = false;
+    button.disabled = false;
+  }
+}
+
 function kpi() {
+  if (connectedWorkspace) {
+    return title('KPI 관리', '', B('KPI 추가', 'openKpiForm()', 'pri')) +
+      '<section class="panel top" id="kpiRegistry" aria-live="polite"></section>';
+  }
   const panels = [...kpis.keys()].slice(1).concat(0).map(index => {
     const tasks = T.map((task, id) => ({task, id})).filter(({task}) => task.k === index);
     const expanded = !foldedKpis.has(index);
