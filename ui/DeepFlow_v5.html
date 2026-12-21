@@ -58,7 +58,7 @@ function go(p){
     location.assign('./?from=workspace');
     return;
   }
-  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();}
+  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();if(connectedWorkspace && p===1) loadDailyTasks();}
 const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
@@ -68,7 +68,7 @@ $('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile sm
 const title=(s,sub='',a=B(ic('plus')+'새 기록','add(-1,today)','pri'))=>`<div class="between pageTitle"><div><h1>${s}</h1>${sub?'<small>'+sub+'</small>':''}</div><div class="row">${a}</div></div>`
 function star(t){return I('star','fav('+t+')','즐겨찾기 전환','star '+(db.stars.includes(t)?'gold':''))}
 function fav(t){db.stars=db.stars.includes(t)?db.stars.filter(i=>i!=t):[...db.stars,t];save();render()}
-function feed(o,dr=false){return B((dr?'<span class="sq paper">'+ic('file')+'</span>':'<span class="sq avatar '+(o.who.endsWith('B')?'personB':'personC')+'">'+esc(o.who.slice(-1))+'</span>')+`<span>${esc(name(o.t))}<small>${dr?esc((o.what||'입력 대기').slice(0,30)):esc(o.who)+' · '+md(o.d)+' · '+types[o.type]}</small></span>`,dr?`resume('${o.id}')`:`showLog('${o.id}')`,'feed')}
+function feed(o,dr=false){return B((dr?'<span class="sq paper">'+ic('file')+'</span>':'<span class="sq avatar '+(o.who.endsWith('B')?'personB':'personC')+'">'+esc(o.who.slice(-1))+'</span>')+`<span>${esc(dr ? draftTaskName(o) : name(o.t))}<small>${dr?esc((o.what||'입력 대기').slice(0,30)):esc(o.who)+' · '+md(o.d)+' · '+types[o.type]}</small></span>`,dr?`resume('${o.id}')`:`showLog('${o.id}')`,'feed')}
 function rail(){return `<section class="rail"><div class="panel"><div class="between"><h2>작성 중인 초안<span class="num">${db.drafts.length}</span></h2>${B('전체 보기 '+ic('right'),'go(6)','link')}</div><div class="sp">${db.drafts.slice(0,3).map(o=>feed(o,true)).join('')||empty('작성 중인 초안이 없어요.')}</div></div><div class="panel"><h2>동료의 최근 활동</h2><div class="sp">${L.filter(o=>o.who!='분석자 A').slice(0,4).map(o=>feed(o)).join('')}</div></div></section>`}
 
 function homeShortcuts() {
@@ -122,7 +122,9 @@ async function loadKpis() {
     panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>' +
       (rows.map(row => {
         const label = '#' + row.no + ' · ' + row.title;
-        const tasks = row.tasks.map(task => '<li>' + esc(task.title) + '</li>').join('');
+        const tasks = row.tasks.map(task => '<li><div class="between"><span>' + esc(task.title) + '</span>' +
+          B('기록 보기', 'openKpiTaskRecords(' + Number(task.id) + ',' + JSON.stringify(task.title) + ')', 'link',
+            task.title + ' 기록 보기') + '</div></li>').join('');
         return '<article class="box" aria-label="' + esc(label) + '"><div class="between"><h3>' + esc(label) +
           '</h3>' + B('업무 추가', 'openKpiTaskForm(' + JSON.stringify(row.no) + ',' + JSON.stringify(label) + ')', 'btn') +
           '</div><p class="muted">' + esc(row.area) + '</p>' +
@@ -132,6 +134,86 @@ async function loadKpis() {
   } catch {
     panel.innerHTML = empty('KPI 목록을 불러오지 못했어요.') + B('다시 불러오기', 'loadKpis()', 'btn sp');
   }
+}
+
+async function openKpiTaskRecords(taskId, title) {
+  modal(esc(title), '<section id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>');
+  const panel = $('#taskRecords');
+  await loadApproved();
+  panel.innerHTML = approvedStatus ? empty(approvedStatus) :
+    approvedRows.filter(row => row.task_id === taskId).map(approvedEntry).join('') ||
+      empty('아직 저장한 기록이 없어요.');
+}
+
+let dailyTaskGroups = [];
+let dailyTaskStatus = '';
+let dailyTaskRequest = 0;
+
+async function loadDailyTasks() {
+  const request = ++dailyTaskRequest;
+  try {
+    const response = await fetch('kpis', {cache: 'no-store'});
+    if (!response.ok) throw new Error();
+    const groups = await response.json();
+    if (request !== dailyTaskRequest) return;
+    dailyTaskGroups = groups;
+    dailyTaskStatus = '';
+  } catch {
+    if (request !== dailyTaskRequest) return;
+    dailyTaskStatus = 'KPI 업무를 불러오지 못했어요.';
+  }
+  const status = $('#dailyTaskStatus');
+  if (!status) return;
+  status.textContent = dailyTaskStatus;
+  for (const select of main.querySelectorAll('[data-draft-task]')) {
+    const row = draft(select.dataset.draftTask);
+    if (row) select.innerHTML = dailyTaskOptions(row);
+  }
+}
+
+function dailyTaskOptions(row) {
+  const demo = opts(T.map(task => task.n), row.taskId ? -1 : row.t);
+  const options = '<option value="-1">업무 선택</option>';
+  if (!connectedWorkspace) return options + demo;
+  const groups = dailyTaskGroups.filter(kpi => kpi.tasks.length).map(kpi =>
+    '<optgroup label="' + esc('#' + kpi.no + ' · ' + kpi.title) + '">' +
+    kpi.tasks.map(task => '<option value="db:' + task.id + '"' +
+      (task.id === row.taskId ? ' selected' : '') + '>' + esc(task.title) + '</option>').join('') + '</optgroup>'
+  ).join('');
+  const pending = row.taskId && !dailyTask(row) ?
+    '<option selected value="db:' + Number(row.taskId) + '">' + esc(row.taskTitle || '선택한 KPI 업무') + '</option>' : '';
+  return options + pending + groups + '<optgroup label="브라우저 업무">' + demo + '</optgroup>';
+}
+
+function dailyTask(row) {
+  return dailyTaskGroups.flatMap(kpi => kpi.tasks).find(task => task.id === row.taskId);
+}
+
+function draftTaskName(row) {
+  return row.taskId ? dailyTask(row)?.title ?? row.taskTitle ?? 'KPI 업무' : name(row.t);
+}
+
+function selectDailyTask(id, selection) {
+  const row = draft(id);
+  const taskId = selection.startsWith('db:') ? Number(selection.slice(3)) : null;
+  const demoIndex = taskId ? -1 : Number(selection);
+  if (row.c && (row.taskId !== taskId || row.t !== demoIndex)) {
+    row.c = null;
+    msg('업무가 바뀌어 이전 분석 조건을 해제했어요.');
+  }
+  row.taskId = taskId;
+  row.t = demoIndex;
+  row.taskTitle = dailyTask(row)?.title || '';
+  save();
+  render();
+}
+
+function taskPlanKey(row) {
+  return row.taskId ? 'db:' + row.taskId : row.t;
+}
+
+function currentTaskPlan(row) {
+  return row.taskId ? approvedRows.find(record => record.task_id === row.taskId)?.next_action || '' : T[row.t]?.next || '';
 }
 
 function openKpiForm() {
@@ -203,7 +285,7 @@ function editTask(t){let x=T[t]||{k:0,s:0};modal(t<0?'새 업무':'업무 수정
 function storeTask(t){let n=$('#tn').value.trim();if(!n)return $('#err').textContent='업무명을 입력하세요.';let [goal,find,hyp,next]=[0,1,2,3].map(i=>$('#tx'+i).value),x={n,goal,find,hyp,next,k:+$('#tk').value,s:+$('#ts').value,changes:T[t]?.changes||[]}
 x.changes.unshift(today+' · 분석자 A · '+(t<0?'업무 생성':Object.keys(x).filter(k=>x[k]!==T[t][k]).map(k=>({n:'이름',goal:'목적',find:'발견',hyp:'가설',next:'계획',s:'상태',k:'KPI'}[k])+' 변경').join(', ')||'정보 확인'));if(t<0){T.push(x);t=T.length-1}else T[t]=x;save();dlg.close();if(page==1)add(t,date);else{filter=0;focusTask(t)}}
 
-function resume(id){date=draft(id).d;go(1);let r=$('#r'+id);r.scrollIntoView({block:'center'});r.querySelector(draft(id).t<0?'select':'textarea').focus()}
+function resume(id){date=draft(id).d;go(1);let r=$('#r'+id);r.scrollIntoView({block:'center'});r.querySelector(draft(id).t<0&&!draft(id).taskId?'select':'textarea').focus()}
 function add(t,d,c=null){let o=blank(t,d);o.c=c;db.drafts.unshift(o);save();resume(o.id)}
 function update(id,k,v,refresh=false){let o=draft(id);if(k=='t'&&o.c&&o.t!=v){o.c=null;msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')}o[k]=v;save();if(refresh)render()}
 function changeDate(d){if(!d)return;date=d;render()}
@@ -258,15 +340,17 @@ function displayApproved() {
   const latestDate = approvedRows[0]?.work_date;
   const jump = page === 1 && latestDate && latestDate !== date ?
     B('최근 저장 업무일 · ' + esc(latestDate), 'changeDate(approvedRows[0].work_date)', 'link') : '';
-  const entries = rows.map(row =>
-    '<div class="box">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
-    '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, recordSource(row)].filter(Boolean).join(' · ')) +
-    '</small><p class="note">' + esc(row.body) + '</p></div>'
-  ).join('');
+  const entries = rows.map(approvedEntry).join('');
   panel.innerHTML = '<div class="between"><h2>SQLite 기록' +
     (approvedStatus ? '' : ' · ' + rows.length + '건') + '</h2><div>' + jump +
     B('새로고침', 'loadApproved()', 'link') + '</div></div>' +
     (approvedStatus ? empty(approvedStatus) : entries || empty('해당하는 저장 기록이 없어요.'));
+}
+
+function approvedEntry(row) {
+  return     '<div class="box">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
+    '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, recordSource(row)].filter(Boolean).join(' · ')) +
+    '</small><p class="note">' + esc(row.body) + '</p></div>'
 }
 
 function recordSource(row) {
@@ -356,18 +440,18 @@ async function openRecordVersions(id) {
 
 function daily(){let start=day(date,-((new Date(date).getUTCDay()+6)%7)),a=db.drafts.filter(o=>o.d===date),ls=L.filter(o=>o.d===date)
 return title('Daily',connectedWorkspace ? '개인 초안은 이 브라우저에 저장돼요. SQLite에 저장할 행을 선택하세요.' : '개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+'<small>'+L.filter(o=>o.d===d).length+'건</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
-${approvedPanel()}<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B(connectedWorkspace ? '선택한 기록 저장' : '선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
+${approvedPanel()}<p class="muted" id="dailyTaskStatus" role="status">${esc(dailyTaskStatus)}</p><div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B(connectedWorkspace ? '선택한 기록 저장' : '선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
 function entry(o){let id=o.id,action=k=>"update('"+id+"','"+k+"',",labels=[['수행 내용','관찰 결과'],['검증 내용','검증 결과'],['요청 데이터','확보 현황'],['논의 내용','결정 사항'],['공유 내용','피드백'],['조치 내용','조치 결과'],['업무 내용','특이 사항']][o.type]
-return `<tr id="r${id}"><td><input type="checkbox" aria-label="공유 대상 선택" ${chosen.has(id)?'checked':''} onchange="check(chosen,'${id}',this.checked);render()"></td><td><select aria-label="업무" onchange="${action('t')}+this.value,true)"><option value="-1">업무 선택</option>${opts(T.map(x=>x.n),o.t)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types,o.type)}</select></td>${['what','result'].map((k,i)=>`<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}<td><select aria-label="계획 처리" onchange="${action('rule')}+this.value,true)">${opts(plan,o.rule)}</select>${o.rule===1?`<textarea aria-label="새 계획" oninput="${action('next')}this.value)">${esc(o.next)}</textarea>`:'<small>'+esc(T[o.t]?.next||'등록된 계획 없음')+'</small>'}</td><td>${B(o.c?'조건 적용':'상세 설정',"configure('"+id+"')",o.c?'on':'btn')}${B('삭제',"discard('"+id+"')",'muted')}</td></tr>`}
+return `<tr id="r${id}"><td><input type="checkbox" aria-label="공유 대상 선택" ${chosen.has(id)?'checked':''} onchange="check(chosen,'${id}',this.checked);render()"></td><td><select aria-label="업무" data-draft-task="${id}" onchange="selectDailyTask('${id}',this.value)">${dailyTaskOptions(o)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types,o.type)}</select></td>${['what','result'].map((k,i)=>`<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}<td><select aria-label="계획 처리" onchange="${action('rule')}+this.value,true)">${opts(plan,o.rule)}</select>${o.rule===1?`<textarea aria-label="새 계획" oninput="${action('next')}this.value)">${esc(o.next)}</textarea>`:'<small>'+esc(currentTaskPlan(o)||'등록된 계획 없음')+'</small>'}</td><td>${B(o.c?'조건 적용':'상세 설정',"configure('"+id+"')",o.c?'on':'btn')}${B('삭제',"discard('"+id+"')",'muted')}</td></tr>`}
 function discard(id){modal('초안을 삭제할까요?',empty('이 행만 삭제됩니다.'),B('취소','dlg.close()','btn')+B('삭제',"db.drafts=db.drafts.filter(o=>o.id!='"+id+"');dlg.close();save();render()",'pri'))}
 function selectAll(b){db.drafts.filter(x=>x.d===date).forEach(x=>check(chosen,x.id,b));render()}
 let batch=[]
 function confirmShare(id){batch=db.drafts.filter(o=>o.d==date&&(id?o.id==id:chosen.has(o.id)))
 if(!batch.length)return msg('공유할 행을 선택해 주세요.')
-if(batch.some(o=>o.t<0||!o.what.trim()||o.rule===1&&!o.next.trim()))return msg('선택한 행의 업무, 수행 내용, 변경할 계획을 확인하세요.')
+if(batch.some(o=>!(o.taskId ? dailyTask(o) : T[o.t])||!o.what.trim()||o.rule===1&&!o.next.trim()))return msg('선택한 행의 업무, 수행 내용, 변경할 계획을 확인하세요.')
 let a=batch.filter(o=>o.rule)
-if(new Set(a.map(o=>o.t)).size<a.length)return msg('한 업무의 계획 변경은 한 행에서만 지정하세요.')
-modal(batch.length+'건을 저장할까요?',empty(connectedWorkspace ? '선택한 기록을 로컬 SQLite에 저장합니다.' : '이 브라우저의 데모 기록에 저장합니다.')+batch.map(o=>`<div class="box"><b>${esc(name(o.t))}</b><p>${esc(o.what)}</p><p>${esc(o.c?conditionText(o.c):'분석 조건 없음')} · ${plan[o.rule]} ${o.rule===1?esc(o.next):''}</p></div>`).join(''),B('돌아가기','dlg.close()','btn')+B(connectedWorkspace ? '저장 확정' : '공유 확정','publish()','pri'))}
+if(new Set(a.map(taskPlanKey)).size<a.length)return msg('한 업무의 계획 변경은 한 행에서만 지정하세요.')
+modal(batch.length+'건을 저장할까요?',empty(connectedWorkspace ? '선택한 기록을 로컬 SQLite에 저장합니다.' : '이 브라우저의 데모 기록에 저장합니다.')+batch.map(o=>`<div class="box"><b>${esc(draftTaskName(o))}</b><p>${esc(o.what)}</p><p>${esc(o.c?conditionText(o.c):'분석 조건 없음')} · ${plan[o.rule]} ${o.rule===1?esc(o.next):''}</p></div>`).join(''),B('돌아가기','dlg.close()','btn')+B(connectedWorkspace ? '저장 확정' : '공유 확정','publish()','pri'))}
 let publishing = false;
 
 async function publish() {
@@ -376,11 +460,11 @@ async function publish() {
   const confirmButton = dlg.querySelector('footer .pri');
   if (connectedWorkspace) {
     const plans = new Map(selected.filter(row => row.rule).map(row =>
-      [row.t, row.rule === 1 ? row.next : '']
+      [taskPlanKey(row), row.rule === 1 ? row.next : '']
     ));
     const records = selected.map(row => ({
-      draft_id: row.id, work_date: row.d, task: name(row.t), body: row.what,
-      result: row.result, next_action: plans.get(row.t) ?? T[row.t].next ?? '',
+      draft_id: row.id, work_date: row.d, task: draftTaskName(row), task_id: row.taskId, body: row.what,
+      result: row.result, next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row),
       author: row.who, owners: row.members, kind: types[row.type],
       method: row.method, memo: row.memo, url: row.url, mode: row.c?.mode,
       conditions: row.c ? Object.fromEntries(fields.map((field, i) => [field, value(row.c, i)])) : {}
@@ -402,8 +486,8 @@ async function publish() {
   }
   for (const row of selected) {
     const task = T[row.t];
-    if (row.rule) task.next = row.rule === 1 ? row.next : '';
-    task.changes.unshift(row.d + ' · 분석자 A · 기록 추가 · ' + plan[row.rule]);
+    if (task && row.rule) task.next = row.rule === 1 ? row.next : '';
+    task?.changes.unshift(row.d + ' · 분석자 A · 기록 추가 · ' + plan[row.rule]);
     if (!connectedWorkspace) {
       row.next = task.next;
       L.unshift(row);
@@ -422,7 +506,7 @@ const value=(c,i)=>!c?'—':c.mode&&c.a[i]!=c.b[i]?c.a[i]+' / '+c.b[i]:c.a[i],co
 let temp,prior,editing=false
 function configure(id){editing=true;temp=clone(draft(id));prior=L.find(o=>o.t===temp.t&&o.d<=temp.d&&o.c);config()}
 function config(){let o=temp,c=o.c
-modal('상세 설정 · '+esc(name(o.t)),`<div class="between top"><h3>분석 조건</h3><div class="row">${prior?B('이전 조건 가져오기','temp.c=clone(prior.c);config()','btn'):''}${B(c?'조건 제거':'조건 추가',c?'temp.c=null;config()':"temp.c={mode:0,a:Array(5).fill(''),b:Array(5).fill('')};config()",'btn')}</div></div>`+(c?`<div class="box">${seg(modes,c.mode,"temp.c.mode=@;temp.c.b=[...temp.c.a];config()","row")}<div class="scroll sp"><table><tr><th>항목</th><th>대상 A</th>${c.mode?'<th>대상 B</th>':''}</tr>${fields.map((n,i)=>`<tr><th>${n}</th><td>${field('a',i)}</td>${c.mode?'<td>'+((c.mode===i+1&&i<2||c.mode===3&&i<4)?field('b',i):'<small>동일</small>')+'</td>':''}</tr>`).join('')}</table></div><small id="summary">${esc(conditionText(c))}</small></div>`:empty('조건 없이도 기록할 수 있어요.'))+['method','memo','members','url'].map((k,i)=>`<label class="sp">${['분석 방법','결론 및 메모','참여자 · 작성자는 분석자 A','근거 자료 경로 또는 URL'][i]}<input value="${esc(o[k])}" oninput="temp.${k}=this.value"></label>`).join(''),'<small>적용 전에는 원래 초안이 유지됩니다.</small>'+B('초안에 적용','applyConfig()','pri'))}
+modal('상세 설정 · '+esc(draftTaskName(o)),`<div class="between top"><h3>분석 조건</h3><div class="row">${prior?B('이전 조건 가져오기','temp.c=clone(prior.c);config()','btn'):''}${B(c?'조건 제거':'조건 추가',c?'temp.c=null;config()':"temp.c={mode:0,a:Array(5).fill(''),b:Array(5).fill('')};config()",'btn')}</div></div>`+(c?`<div class="box">${seg(modes,c.mode,"temp.c.mode=@;temp.c.b=[...temp.c.a];config()","row")}<div class="scroll sp"><table><tr><th>항목</th><th>대상 A</th>${c.mode?'<th>대상 B</th>':''}</tr>${fields.map((n,i)=>`<tr><th>${n}</th><td>${field('a',i)}</td>${c.mode?'<td>'+((c.mode===i+1&&i<2||c.mode===3&&i<4)?field('b',i):'<small>동일</small>')+'</td>':''}</tr>`).join('')}</table></div><small id="summary">${esc(conditionText(c))}</small></div>`:empty('조건 없이도 기록할 수 있어요.'))+['method','memo','members','url'].map((k,i)=>`<label class="sp">${['분석 방법','결론 및 메모','참여자 · 작성자는 분석자 A','근거 자료 경로 또는 URL'][i]}<input value="${esc(o[k])}" oninput="temp.${k}=this.value"></label>`).join(''),'<small>적용 전에는 원래 초안이 유지됩니다.</small>'+B('초안에 적용','applyConfig()','pri'))}
 function field(k,i){return `<input aria-label="${fields[i]} ${k}" style="width:100%;padding:6px" value="${esc(temp.c[k][i])}" oninput="temp.c.${k}[${i}]=this.value.trim();syncC()">`}
 function syncC(){let c=temp.c;c.a.forEach((v,i)=>{if(!(i<2&&c.mode==i+1||i<4&&c.mode==3))c.b[i]=v});$('#summary').textContent=conditionText(c)}
 function applyConfig(){let c=temp.c;if(c){syncC();if([...c.a,...c.b].some(v=>!v)||c.mode&&c.a.join('|').toLowerCase()==c.b.join('|').toLowerCase())return $('#err').textContent='모든 조건을 채우고 비교 대상의 차이를 확인하세요.'}
@@ -451,7 +535,7 @@ dlg.addEventListener('close',()=>dlg.style.width='')
 function draftRows(query = '') {
   const term = query.trim().toLocaleLowerCase();
   const matches = db.drafts.filter(item =>
-    [name(item.t), item.what, item.result, item.d].some(value =>
+    [draftTaskName(item), item.what, item.result, item.d].some(value =>
       String(value || '').toLocaleLowerCase().includes(term))
   );
   return matches.map(item =>

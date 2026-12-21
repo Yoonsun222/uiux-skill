@@ -58,6 +58,10 @@ def connect(path):
     SELECT d.*, (SELECT group_concat(name, ', ') FROM revision_owner WHERE revision_id=r.id) AS owners
     FROM daily_linked d JOIN revision r ON r.activity_id=d.activity_id AND r.version=d.version;
     """)
+    if not any(column["name"] == "task_id" for column in db.execute("PRAGMA table_info(workspace_record)")):
+        db.execute("ALTER TABLE workspace_record ADD COLUMN task_id INTEGER REFERENCES task(id)")
+    db.execute("CREATE INDEX IF NOT EXISTS workspace_task ON workspace_record(task_id)")
+    db.commit()
     return db
 
 
@@ -144,10 +148,18 @@ def save_workspace_records(db, rows):
         record["mode"] = row.get("mode")
         if record["mode"] not in (None, 0, 1, 2, 3):
             raise ValueError("분석 유형을 확인하세요.")
-        prepared.append((draft_id, work_date, dump(record)))
+        task_id = row.get("task_id")
+        if task_id is not None and (type(task_id) is not int or task_id < 1):
+            raise ValueError("연결할 업무를 확인하세요.")
+        if task_id is not None:
+            task = db.execute("SELECT title FROM task WHERE id=? AND kpi_no IS NOT NULL", (task_id,)).fetchone()
+            if task is None:
+                raise ValueError("연결할 KPI 업무를 찾을 수 없어요.")
+            record["task"] = task["title"]
+        prepared.append((draft_id, work_date, dump(record), task_id))
     with db:
         db.executemany(
-            "INSERT INTO workspace_record(draft_id,work_date,payload) VALUES(?,?,?) "
+            "INSERT INTO workspace_record(draft_id,work_date,payload,task_id) VALUES(?,?,?,?) "
             "ON CONFLICT(draft_id) DO NOTHING", prepared
         )
     return {"saved": len(prepared)}
@@ -199,14 +211,19 @@ def revise_workspace_record(db, data):
 def workspace_history(db):
     imported = [
         dict(row, origin="이관", conditions=json.loads(row["conditions"]))
-        for row in db.execute("SELECT * FROM daily_people ORDER BY activity_id DESC")
+        for row in db.execute(
+            "SELECT d.*, a.task_id FROM daily_people d JOIN activity a ON a.id=d.activity_id "
+            "ORDER BY d.activity_id DESC"
+        )
     ]
     native = [
         dict(json.loads(row["payload"]), origin="Daily", activity_id=-row["id"],
-             work_date=row["work_date"], version=row["version"])
+             work_date=row["work_date"], version=row["version"], task_id=row["task_id"],
+             kpi_no=row["kpi_no"], area=row["area"])
         for row in db.execute(
             "SELECT r.*, COALESCE((SELECT MAX(h.version) FROM workspace_record_history h "
-            "WHERE h.record_id=r.id), 1) AS version FROM workspace_record r ORDER BY r.id DESC"
+            "WHERE h.record_id=r.id), 1) AS version, t.kpi_no, t.area FROM workspace_record r "
+            "LEFT JOIN task t ON t.id=r.task_id ORDER BY r.id DESC"
         )
     ]
     return sorted(native + imported, key=lambda row: row["work_date"], reverse=True)
