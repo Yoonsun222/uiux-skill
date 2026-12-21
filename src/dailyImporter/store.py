@@ -33,6 +33,11 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS fragment(id INTEGER PRIMARY KEY,batch_id INTEGER REFERENCES batch, sheet TEXT,cell TEXT,part INTEGER,payload TEXT,decision TEXT DEFAULT '대기', UNIQUE(batch_id,sheet,cell,part));
     CREATE TABLE IF NOT EXISTS kpi(no TEXT PRIMARY KEY,area TEXT,title TEXT,source TEXT);
     CREATE TABLE IF NOT EXISTS task(id INTEGER PRIMARY KEY,area TEXT, kpi_no TEXT REFERENCES kpi,title TEXT, UNIQUE(area,kpi_no,title));
+    CREATE TABLE IF NOT EXISTS management_event(
+        id INTEGER PRIMARY KEY, task_id INTEGER REFERENCES task(id), kpi_no TEXT REFERENCES kpi(no),
+        action TEXT NOT NULL, actor TEXT NOT NULL, detail TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     CREATE TABLE IF NOT EXISTS activity(id INTEGER PRIMARY KEY,task_id INTEGER REFERENCES task);
     CREATE TABLE IF NOT EXISTS revision(id INTEGER PRIMARY KEY,activity_id INTEGER REFERENCES activity,version INTEGER,fragment_id INTEGER UNIQUE REFERENCES fragment,work_date TEXT,body TEXT,observation TEXT,result TEXT,next_action TEXT,author TEXT,conditions TEXT,reviewer TEXT,reason TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(activity_id,version));
     CREATE TABLE IF NOT EXISTS condition_term(revision_id INTEGER REFERENCES revision,dimension TEXT,value TEXT,PRIMARY KEY(revision_id,dimension,value));
@@ -58,8 +63,20 @@ def connect(path):
     SELECT d.*, (SELECT group_concat(name, ', ') FROM revision_owner WHERE revision_id=r.id) AS owners
     FROM daily_linked d JOIN revision r ON r.activity_id=d.activity_id AND r.version=d.version;
     """)
-    if not any(column["name"] == "task_id" for column in db.execute("PRAGMA table_info(workspace_record)")):
-        db.execute("ALTER TABLE workspace_record ADD COLUMN task_id INTEGER REFERENCES task(id)")
+    migrations = {
+        "workspace_record": {"task_id": "INTEGER REFERENCES task(id)"},
+        "task": {"status": "TEXT NOT NULL DEFAULT '미착수'", "assignee": "TEXT NOT NULL DEFAULT ''",
+                 "next_plan": "TEXT NOT NULL DEFAULT ''", "completion": "TEXT NOT NULL DEFAULT ''"},
+        "kpi": {"description": "TEXT NOT NULL DEFAULT ''", "closed_on": "TEXT",
+                "closure_summary": "TEXT NOT NULL DEFAULT ''"},
+    }
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        for table, additions in migrations.items():
+            columns = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
+            for column, definition in additions.items():
+                if column not in columns:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     db.execute("CREATE INDEX IF NOT EXISTS workspace_task ON workspace_record(task_id)")
     db.commit()
     return db
@@ -69,7 +86,7 @@ def list_workspace_tasks(db):
     return [
         dict(row)
         for row in db.execute(
-            "SELECT t.id,t.title,t.area,t.kpi_no,k.title AS kpi_title "
+            "SELECT t.*,k.title AS kpi_title,k.closed_on "
             "FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no ORDER BY t.title,t.id"
         )
     ]
@@ -78,12 +95,118 @@ def list_workspace_tasks(db):
 def list_kpis(db):
     kpis = {
         row["no"]: dict(row, tasks=[])
-        for row in db.execute("SELECT no, area, title FROM kpi ORDER BY no")
+        for row in db.execute("SELECT no,area,title,description,closed_on,closure_summary FROM kpi ORDER BY no")
     }
-    for task in db.execute("SELECT id, kpi_no, title FROM task WHERE kpi_no IS NOT NULL ORDER BY id"):
+    for task in db.execute("SELECT id,kpi_no,title,status,assignee,next_plan,completion FROM task WHERE kpi_no IS NOT NULL ORDER BY id"):
         if task["kpi_no"] in kpis:
             kpis[task["kpi_no"]]["tasks"].append(dict(task))
     return list(kpis.values())
+
+
+TASK_STATES = ("미착수", "진행 중", "대기", "완료")
+
+
+def management_history(db, kind, identity):
+    if kind == "task":
+        field = "task_id"
+    elif kind == "kpi":
+        field = "kpi_no"
+    else:
+        raise ValueError("이력 종류를 확인하세요.")
+    return [dict(row, detail=json.loads(row["detail"])) for row in db.execute(
+        f"SELECT action,actor,detail,created_at FROM management_event WHERE {field}=? ORDER BY id DESC",
+        (identity,),
+    )]
+
+
+def management_event(db, kind, identity, action, actor, detail):
+    field = "task_id" if kind == "task" else "kpi_no"
+    db.execute(
+        f"INSERT INTO management_event({field},action,actor,detail) VALUES(?,?,?,?)",
+        (identity, action, actor, dump(detail)),
+    )
+
+
+def save_task_management(db, data):
+    identity = data.get("id")
+    status = data.get("status")
+    assignee, plan, summary, reason, actor = (
+        clean(data.get(field)) for field in ("assignee", "next_plan", "completion", "reason", "actor")
+    )
+    if type(identity) is not int or status not in TASK_STATES or not actor:
+        raise ValueError("업무, 상태, 작성자를 확인하세요.")
+    if len(assignee) > 80 or len(plan) > 4000 or len(summary) > 4000 or len(reason) > 1000:
+        raise ValueError("입력 길이를 확인하세요.")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        task = db.execute(
+            "SELECT t.*,k.closed_on FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no WHERE t.id=?",
+            (identity,),
+        ).fetchone()
+        if not task:
+            raise ValueError("업무를 찾을 수 없어요.")
+        if task["closed_on"]:
+            raise ValueError("KPI를 재개한 뒤 업무를 수정하세요.")
+        old_status = task["status"]
+        if old_status == "완료":
+            if status != "진행 중" or not reason:
+                raise ValueError("완료 업무는 재개 사유를 입력하고 진행 중으로 바꾸세요.")
+            action = "업무 재개"
+        elif status == "완료":
+            if not summary:
+                raise ValueError("완료 결과 요약을 입력하세요.")
+            action = "업무 완료"
+        elif status == "대기" and old_status != status:
+            if not reason:
+                raise ValueError("대기 사유를 입력하세요.")
+            action = "업무 대기"
+        else:
+            action = "업무 수정"
+        completion = summary if status == "완료" else ""
+        detail = {"status": status, "assignee": assignee, "next_plan": plan, "completion": completion, "reason": reason}
+        if not reason and all(task[key] == detail[key] for key in ("status", "assignee", "next_plan", "completion")):
+            return {"id": identity}
+        db.execute("UPDATE task SET status=?,assignee=?,next_plan=?,completion=? WHERE id=?",
+                   (status, assignee, plan, completion, identity))
+        management_event(db, "task", identity, action, actor, detail)
+    return {"id": identity}
+
+
+def save_kpi_management(db, data):
+    no, action, actor = (clean(data.get(field)) for field in ("no", "action", "actor"))
+    if not no or not actor or action not in ("edit", "close", "reopen"):
+        raise ValueError("KPI, 변경 유형, 작성자를 확인하세요.")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM kpi WHERE no=?", (no,)).fetchone()
+        if not row:
+            raise ValueError("KPI를 찾을 수 없어요.")
+        if action == "reopen":
+            reason = clean(data.get("reason"))
+            if not row["closed_on"] or not reason or len(reason) > 1000:
+                raise ValueError("종료 상태와 재개 사유를 확인하세요.")
+            db.execute("UPDATE kpi SET closed_on=NULL,closure_summary='' WHERE no=?", (no,))
+            management_event(db, "kpi", no, "KPI 재개", actor, {"reason": reason})
+        elif row["closed_on"]:
+            raise ValueError("KPI를 재개한 뒤 수정하세요.")
+        elif action == "edit":
+            title, description = (clean(data.get(field)) for field in ("title", "description"))
+            if not title or len(title) > 200 or len(description) > 4000:
+                raise ValueError("KPI 제목과 설명을 확인하세요.")
+            db.execute("UPDATE kpi SET title=?,description=? WHERE no=?", (title, description, no))
+            management_event(db, "kpi", no, "KPI 수정", actor, {"title": title, "description": description})
+        else:
+            closed_on, summary = (clean(data.get(field)) for field in ("closed_on", "closure_summary"))
+            if not summary or len(summary) > 4000 or not closed_on or day(closed_on) != closed_on:
+                raise ValueError("종료일과 결과 요약을 입력하세요.")
+            unfinished = [r[0] for r in db.execute(
+                "SELECT title FROM task WHERE kpi_no=? AND status<>'완료' ORDER BY id", (no,)
+            )]
+            if unfinished:
+                raise ValueError("미완료 업무를 먼저 정리하세요: " + ", ".join(unfinished))
+            db.execute("UPDATE kpi SET closed_on=?,closure_summary=? WHERE no=?", (closed_on, summary, no))
+            management_event(db, "kpi", no, "KPI 종료", actor, {"closed_on": closed_on, "closure_summary": summary})
+    return {"no": no}
 
 
 def add_kpi_task(db, data):
@@ -98,13 +221,16 @@ def add_kpi_task(db, data):
     with db:
         inserted = db.execute(
             "INSERT INTO task(area,kpi_no,title) "
-            "SELECT area,no,? FROM kpi WHERE no=? "
+            "SELECT area,no,? FROM kpi WHERE no=? AND closed_on IS NULL "
             "ON CONFLICT(area,kpi_no,title) DO NOTHING",
             (title, no),
         )
         if inserted.rowcount != 1:
-            if db.execute("SELECT 1 FROM kpi WHERE no=?", (no,)).fetchone() is None:
+            kpi = db.execute("SELECT closed_on FROM kpi WHERE no=?", (no,)).fetchone()
+            if kpi is None:
                 raise ValueError("연결할 KPI를 찾을 수 없어요.")
+            if kpi["closed_on"]:
+                raise ValueError("종료한 KPI를 재개한 뒤 업무를 추가하세요.")
             raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요.")
     return {"id": inserted.lastrowid, "kpi_no": no, "title": title}
 
@@ -125,7 +251,7 @@ def add_kpi(db, data):
     with db:
         inserted = db.execute(
             "INSERT INTO kpi(no,area,title,source) VALUES(?,?,?,?) ON CONFLICT(no) DO NOTHING",
-            (no, area, title, dump({"source": "KPI 관리"})),
+            (no, area, title, dump({"source": "KPI 관리", "title": title})),
         )
         if inserted.rowcount != 1:
             raise ValueError("이미 등록된 KPI 번호예요.")
@@ -161,17 +287,34 @@ def save_workspace_records(db, rows):
         task_id = row.get("task_id")
         if task_id is not None and (type(task_id) is not int or task_id < 1):
             raise ValueError("연결할 업무를 확인하세요.")
-        if task_id is not None:
-            task = db.execute("SELECT title FROM task WHERE id=? AND kpi_no IS NOT NULL", (task_id,)).fetchone()
-            if task is None:
-                raise ValueError("연결할 KPI 업무를 찾을 수 없어요.")
-            record["task"] = task["title"]
-        prepared.append((draft_id, work_date, dump(record), task_id))
+        prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True))
     with db:
-        db.executemany(
-            "INSERT INTO workspace_record(draft_id,work_date,payload,task_id) VALUES(?,?,?,?) "
-            "ON CONFLICT(draft_id) DO NOTHING", prepared
-        )
+        db.execute("BEGIN IMMEDIATE")
+        for draft_id, work_date, record, task_id, change_plan in prepared:
+            if db.execute("SELECT 1 FROM workspace_record WHERE draft_id=?", (draft_id,)).fetchone():
+                continue
+            if task_id is not None:
+                task = db.execute(
+                    "SELECT t.*,k.closed_on FROM task t JOIN kpi k ON t.kpi_no=k.no WHERE t.id=?", (task_id,)
+                ).fetchone()
+                if task is None:
+                    raise ValueError("연결할 KPI 업무를 찾을 수 없어요.")
+                if task["closed_on"] or task["status"] == "완료":
+                    raise ValueError("종료한 KPI 또는 완료한 업무를 재개한 뒤 기록하세요.")
+                record["task"] = task["title"]
+                if not change_plan:
+                    record["next_action"] = task["next_plan"]
+                if change_plan or task["status"] == "미착수":
+                    next_status = "진행 중" if task["status"] == "미착수" else task["status"]
+                    db.execute("UPDATE task SET next_plan=?,status=? WHERE id=?",
+                               (record["next_action"], next_status, task_id))
+                    management_event(db, "task", task_id, "Daily 저장", record["author"], {
+                        "status": next_status, "next_plan": record["next_action"],
+                    })
+            db.execute(
+                "INSERT INTO workspace_record(draft_id,work_date,payload,task_id) VALUES(?,?,?,?)",
+                (draft_id, work_date, dump(record), task_id),
+            )
     return {"saved": len(prepared)}
 
 
@@ -196,10 +339,13 @@ def revise_workspace_record(db, data):
     with db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT payload FROM workspace_record WHERE id=?", (record_id,)
+            "SELECT r.payload,t.status,k.closed_on FROM workspace_record r "
+            "LEFT JOIN task t ON t.id=r.task_id LEFT JOIN kpi k ON k.no=t.kpi_no WHERE r.id=?", (record_id,)
         ).fetchone()
         if row is None:
             raise ValueError("수정할 기록을 찾을 수 없어요.")
+        if row["closed_on"] or row["status"] == "완료":
+            raise ValueError("종료한 KPI 또는 완료한 업무를 재개한 뒤 기록을 수정하세요.")
         version = db.execute(
             "SELECT COALESCE(MAX(version), 1) FROM workspace_record_history WHERE record_id=?",
             (record_id,),
@@ -417,20 +563,25 @@ def decide(db, v):
                             "원장과 시트가 다릅니다. 번호나 원본을 확인하세요."
                         )
                     old = db.execute(
-                        "SELECT area,title FROM kpi WHERE no=?", (num,)
+                        "SELECT area,title,closed_on,source FROM kpi WHERE no=?", (num,)
                     ).fetchone()
-                    if old and (key(old[0]) != key(area) or old[1] != rec["title"]):
+                    if old and old["closed_on"]:
+                        raise ValueError("종료한 KPI를 재개한 뒤 활동을 반영하세요.")
+                    original_title = json.loads(old["source"] or "{}").get("title") if old else None
+                    if old and (key(old["area"]) != key(area) or rec["title"] not in (old["title"], original_title)):
                         raise ValueError("기존 DB의 KPI 정보와 충돌합니다.")
                     db.execute(
-                        "INSERT OR IGNORE INTO kpi VALUES(?,?,?,?)",
+                        "INSERT OR IGNORE INTO kpi(no,area,title,source) VALUES(?,?,?,?)",
                         (num, area, rec["title"], dump(rec)),
                     )
             if (wd != x["date"] or no) and not reason:
                 raise ValueError("날짜 변경 또는 수동 KPI 연결 근거를 입력하세요.")
             task = db.execute(
-                "SELECT id FROM task WHERE area=? AND kpi_no IS ? AND title=?",
+                "SELECT id,status FROM task WHERE area=? AND kpi_no IS ? AND title=?",
                 (area, no or None, title),
             ).fetchone()
+            if task and task["status"] == "완료":
+                raise ValueError("완료한 업무를 재개한 뒤 활동을 반영하세요.")
             tid = (
                 task[0]
                 if task
@@ -439,6 +590,8 @@ def decide(db, v):
                     (area, no or None, title),
                 ).lastrowid
             )
+            if action == "신규":
+                db.execute("UPDATE task SET status='진행 중' WHERE id=? AND status='미착수'", (tid,))
             if action == "정정":
                 aid = int(v["target"])
                 current = db.execute(

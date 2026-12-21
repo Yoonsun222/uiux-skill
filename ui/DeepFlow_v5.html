@@ -63,6 +63,7 @@ function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil'
 let demoTaskView = false;
 function go(p, showDemoTasks = false){
   if (connectedWorkspace) today = localWorkDate();
+  if (p === 3) workspaceTaskScope = 'all';
   demoTaskView = p === 3 && showDemoTasks;
   if (p === 7 && connectedWorkspace) {
     location.assign('./?from=workspace');
@@ -73,7 +74,7 @@ const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><p
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
 $('aside').innerHTML=`<div class="brand" title="로고 선택" tabindex="0" role="button" onclick="go(8)" onkeydown="if(event.key===&quot;Enter&quot;)go(8)">${marks[db.mark||0]}<span>DeepFlow</span></div>`+names.map((n,i)=>(i===8?'<div class="bottom">':'')+(labels[i]?'<div class="group">'+labels[i]+'</div>':'')+B(ic(['home','cal','chart','list','search','star','edit','up','settings'][i])+'<span>'+n+'</span>'+(i===6?'<b>'+db.drafts.length+'</b>':''),'go('+i+')','nav '+(i===page?'on':''),n)).join('')+'<small style="display:block;margin:10px 12px">v6.2 · '+(connectedWorkspace?'로컬 SQLite':local?'로컬 데모':'일시 저장')+'</small></div>'
-$('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile small')}${I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop small')}<b>장비 A</b><span class="hide muted"> ${ic('right')} ${names[page]}</span></div>${B(ic('search')+'업무 및 분석 이력 검색<kbd>/</kbd>','go(4)','search')}<div class="flex"><span class="sq avatar c2">A</span><b class="hide">분석자 A</b></div>`
+$('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile small')}${I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop small')}<b>장비 A</b><span class="hide muted"> ${ic('right')} ${names[page]}</span></div>${B(ic('search')+'업무 및 분석 이력 검색<kbd>/</kbd>','go(4)','search')}<div class="flex"><span class="sq avatar c2">A</span><b class="hide">${esc(connectedWorkspace ? workspaceActor() : "분석자 A")}</b></div>`
 }
 const title=(s,sub='',a=B(ic('plus')+'새 기록','add(-1,today)','pri'))=>`<div class="between pageTitle"><div><h1>${s}</h1>${sub?'<small>'+sub+'</small>':''}</div><div class="row">${a}</div></div>`
 function star(t){return I('star','fav('+t+')','즐겨찾기 전환','star '+(db.stars.includes(t)?'gold':''))}
@@ -109,6 +110,22 @@ function openAllTasksFromHome() {
   go(3);
 }
 
+function workspaceActor() {
+  return db.workspaceActor || '분석자 A';
+}
+
+function myActiveTask(task) {
+  return task.status === '진행 중' && task.assignee === workspaceActor() && !task.closed_on;
+}
+
+function openMyActiveTasks() {
+  workspaceTaskQuery = '';
+  go(3);
+  workspaceTaskScope = 'mine';
+  const scope = $('#workspaceTaskScope');
+  if (scope) scope.value = 'mine';
+}
+
 async function loadHome() {
   const panel = $('#homeWork');
   const shortcuts = $('#liveHomeShortcuts');
@@ -122,17 +139,18 @@ async function loadHome() {
     if (responses.some(response => !response.ok)) throw new Error();
     const [tasks, records] = await Promise.all(responses.map(response => response.json()));
     if (panel !== $('#homeWork')) return;
+    const mine = tasks.filter(myActiveTask);
     shortcuts.innerHTML = shortcutButtons([
-      ['전체 업무', tasks.length, 'openAllTasksFromHome()'],
+      ['내 진행 중 업무', mine.length, 'openMyActiveTasks()'],
       ['작성 중인 초안', db.drafts.length, 'go(6)'],
       ['오늘의 활동 기록', records.length, 'openTodayRecords()']
     ]);
-    const work = tasks.slice(0, 5).map(task => '<div class="box"><strong>' +
+    const work = mine.slice(0, 5).map(task => '<div class="box"><strong>' +
       esc(task.title) + '</strong><p class="muted">' +
       esc([task.area, task.kpi_no && '#' + task.kpi_no].filter(Boolean).join(' · ')) + '</p></div>');
-    panel.innerHTML = '<div class="between"><h2>등록된 업무</h2>' +
-      B('전체 보기', 'openAllTasksFromHome()', 'link') + '</div>' +
-      (work.join('') || empty('SQLite에 등록된 업무가 없어요.'));
+    panel.innerHTML = '<div class="between"><div><h2>내 진행 중 업무</h2><small>' + esc(workspaceActor()) + '</small></div>' +
+      B('전체 업무', 'openAllTasksFromHome()', 'link') + '</div>' +
+      (work.join('') || empty('내가 맡은 진행 중 업무가 없어요.'));
   } catch {
     panel.innerHTML = empty('SQLite 업무와 기록을 불러오지 못했어요.') +
       B('다시 불러오기', 'loadHome()', 'btn sp');
@@ -160,6 +178,7 @@ return title(h?'오늘의 업무':names[page],h?ic('cal')+' 데모 기준일 · 
 (f?savedView():'')+`<div class="layout ${focusId>=0?'wide':''} ${!h?'top':''}" ${!h&&focusId<0?'style="grid-template-columns:1fr"':''}><section class="work"><div class="between"><h2>${h?'내 업무':'업무 목록'}<span class="num">${a.length}</span></h2><div class="row">${B(sort?'이름순  ↓':'최신순 ↓','sort=1-sort;render()','muted')}${seg([ic('list')+' 목록',ic('grid')+' 카드'],+db.cards,'db.cards=!!@;save();render()')}</div></div>${seg(['전체',...states].map((s,i)=>s+' <span>'+T.filter((x,j)=>(!f||db.stars.includes(j))&&(!i||x.s==i-1)).length+'</span>'),filter,'filter=@;render()','row tabs sp')}<div class="sp">${taskList(a)}</div></section>${focusId>=0?detail():h?rail():''}</div>`}
 let workspaceTasks = [];
 let workspaceTaskQuery = '';
+let workspaceTaskScope = 'all';
 
 function allTasks() {
   if (!connectedWorkspace || demoTaskView) return workspace();
@@ -167,7 +186,9 @@ function allTasks() {
     '<section class="panel top"><label class="draftSearch">업무 검색<input id="workspaceTaskQuery" type="search" ' +
     'placeholder="업무명, 업무 영역 또는 KPI 번호" value="' + esc(workspaceTaskQuery) +
     '" oninput="workspaceTaskQuery=this.value;showWorkspaceTasks()"></label>' +
-    '<div id="workspaceTasks" aria-live="polite"></div></section>';
+    '<label class="row sp">보기<select id="workspaceTaskScope" onchange="workspaceTaskScope=this.value;showWorkspaceTasks()">' +
+    '<option value="all">전체 업무</option><option value="mine"' + (workspaceTaskScope === 'mine' ? ' selected' : '') +
+    '>내 진행 중 업무</option></select></label><div id="workspaceTasks" class="sp" aria-live="polite"></div></section>';
 }
 
 async function loadWorkspaceTasks() {
@@ -193,22 +214,126 @@ function showWorkspaceTasks() {
   const panel = $('#workspaceTasks');
   if (!panel) return;
   const term = workspaceTaskQuery.trim().toLowerCase();
-  const rows = workspaceTasks.filter(task => [task.title, task.area, task.kpi_title, task.kpi_no,
+  const rows = workspaceTasks.filter(task => (workspaceTaskScope !== 'mine' || myActiveTask(task)) &&
+    [task.title, task.area, task.assignee, task.kpi_title, task.kpi_no,
     task.kpi_no && '#' + task.kpi_no].some(value => String(value || '').toLowerCase().includes(term)));
   panel.innerHTML = '<h2>업무 목록 · ' + rows.length + '건</h2>' +
     (rows.length ? '<div class="scroll"><table class="tasks ' + (db.dense ? 'tight' : '') +
-      '"><thead><tr><th>업무명</th><th>업무 영역</th><th>KPI</th></tr></thead><tbody>' +
+      '"><thead><tr><th>업무명</th><th>업무 영역 / KPI</th><th>상태 / 담당자</th></tr></thead><tbody>' +
       rows.map(task => '<tr><td>' + B(esc(task.title), 'openWorkspaceTask(' + Number(task.id) + ')', 'name') +
-        '</td><td>' + esc(task.area || '—') + '</td><td>' + esc(task.kpi_no ? '#' + task.kpi_no : '일반 업무') +
-        '</td></tr>').join('') + '</tbody></table></div>' :
+        '</td><td>' + esc(task.area || '—') + '<br><small>' + esc(task.kpi_no ? '#' + task.kpi_no : '일반 업무') +
+        '</small></td><td>' + esc(task.status) + '<br><small>' + esc(task.assignee || '미지정') + '</small></td></tr>').join('') + '</tbody></table></div>' :
       empty(term ? '검색 조건에 맞는 업무가 없어요.' : 'SQLite에 등록된 업무가 없어요.'));
 }
 
 function openWorkspaceTask(id) {
   const task = workspaceTasks.find(row => row.id === id);
+  if (task) return openManagedTask(task);
+}
+
+function managementForm(fields, action, back) {
+  return ['<form id="managementForm" onsubmit="' + esc(action) + '">' + fields + '</form>',
+    B('돌아가기', 'if(!publishing)' + back, 'btn') +
+    '<button form="managementForm" type="submit" class="pri">저장</button>'];
+}
+
+function formField(label, name, value = '', options = {}) {
+  const max = options.max || (options.multiline ? 4000 : 200);
+  const required = options.required ? ' required' : '';
+  return '<label class="sp">' + label + (options.multiline ?
+    '<textarea aria-label="' + esc(label) + '" name="' + name + '" rows="3" maxlength="' + max + '"' + required + '>' + esc(value) + '</textarea>' :
+    '<input aria-label="' + esc(label) + '" name="' + name + '" type="' + (options.type || 'text') + '" maxlength="' + max + '" value="' + esc(value) + '"' + required + '>') +
+    '</label>';
+}
+
+async function postManagement(event, endpoint, extra, refresh) {
+  event.preventDefault();
+  if (publishing) return;
+  const button = dlg.querySelector('[form="managementForm"]');
+  const data = Object.fromEntries(new FormData(event.currentTarget));
+  publishing = true;
+  button.disabled = true;
+  try {
+    const response = await fetch(endpoint, {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...data, ...extra, actor:workspaceActor()})
+    });
+    if (!response.ok) {
+      $('#err').textContent = (await response.json()).error || '저장하지 못했어요.';
+      return;
+    }
+    await refresh();
+    msg('변경사항을 저장했어요.');
+  } catch {
+    $('#err').textContent = '저장 결과를 확인하지 못했어요. 연결을 확인하세요.';
+  } finally {
+    publishing = false;
+    button.disabled = false;
+  }
+}
+
+let managedTask;
+async function openManagedTask(task, back = '') {
+  managedTask = task;
+  managedTaskBack = back;
+  const context = [task.area, task.kpi_no && '#' + task.kpi_no + (task.kpi_title ? ' · ' + task.kpi_title : '')].filter(Boolean).join(' / ');
+  const overview = '<p class="muted">' + esc(context) + '</p><div class="box"><p>상태 · ' + esc(task.status) +
+    '</p><p>담당자 · ' + esc(task.assignee || '미지정') + '</p><small>다음 계획</small><p class="note">' +
+    esc(task.next_plan || '미등록') + '</p>' +
+    (task.completion ? '<small>완료 결과</small><p class="note">' + esc(task.completion) + '</p>' : '') + '</div>';
+  const actions = (back ? B('KPI 상세', back, 'btn') : '') +
+    B('업무 변경 이력', 'openManagementHistory("task",' + task.id + ')', 'btn') +
+    (task.closed_on ? '' : B(task.status === '완료' ? '업무 재개' : '업무 정보 수정', 'editManagedTask()', 'pri'));
+  return openKpiTaskRecords(task.id, task.title, '', overview, actions);
+}
+
+function editManagedTask() {
+  const task = managedTask;
   if (!task) return;
-  const context = [task.area, task.kpi_no && '#' + task.kpi_no + ' · ' + task.kpi_title].filter(Boolean).join(' / ');
-  return openKpiTaskRecords(task.id, task.title, context);
+  const reopening = task.status === '완료';
+  const statuses = ['미착수','진행 중','대기','완료'];
+  const fields = (reopening ? '<p>상태 · 진행 중으로 재개</p>' :
+    '<label class="sp">상태<select aria-label="상태" name="status">' + statuses.map(status =>
+      '<option' + (status === task.status ? ' selected' : '') + '>' + status + '</option>').join('') + '</select></label>') +
+    formField('담당자','assignee',task.assignee,{max:80}) +
+    formField('다음 계획','next_plan',task.next_plan,{multiline:true}) +
+    (reopening ? '' : formField('완료 결과 요약','completion',task.completion,{multiline:true})) +
+    formField(reopening ? '재개 사유' : '상태 변경 사유','reason','',{max:1000,multiline:true,required:reopening});
+  const [form, actions] = managementForm(fields,'saveManagedTask(event)','openManagedTask(managedTask,managedTaskBack)');
+  modal(reopening ? '업무 재개' : '업무 정보 수정',form,actions);
+}
+
+function saveManagedTask(event) {
+  const id = managedTask.id;
+  const extra = managedTask.status === '완료' ? {id, status:'진행 중'} : {id};
+  return postManagement(event,'task-management',extra,async () => {
+    if (page === 3) await loadWorkspaceTasks();
+    else if (page === 2) await loadKpis();
+    const response = await fetch('workspace-tasks',{cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const tasks = await response.json();
+    await openManagedTask(tasks.find(task => task.id === id), managedTaskBack);
+  });
+}
+
+async function openManagementHistory(kind, id) {
+  modal(kind === 'task' ? '업무 변경 이력' : 'KPI 변경 이력',
+    '<section id="managementHistory" aria-live="polite">이력을 불러오는 중…</section>',
+    B('상세로 돌아가기', kind === 'task' ? 'openManagedTask(managedTask,managedTaskBack)' : 'openManagedKpi(managedKpiNo)', 'btn'));
+  const panel = $('#managementHistory');
+  try {
+    const response = await fetch('management-history?kind=' + kind + '&id=' + encodeURIComponent(id),{cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const fields = {status:'상태',assignee:'담당자',next_plan:'다음 계획',completion:'완료 결과',
+      reason:'사유',title:'제목',description:'설명',closed_on:'종료일',closure_summary:'결과 요약'};
+    const rows = await response.json();
+    panel.innerHTML = rows.map(row => '<article class="box"><h3>' + esc(row.action) +
+      '</h3><small>' + esc(row.actor + ' · ' + row.created_at + ' UTC') + '</small>' +
+      Object.entries(row.detail).filter(([,value])=>value).map(([key,value]) =>
+        '<p class="note">' + esc(fields[key] + ' · ' + value) + '</p>').join('') + '</article>').join('') ||
+      empty('기록된 변경 이력이 없어요.');
+  } catch {
+    panel.textContent = '변경 이력을 불러오지 못했어요.';
+  }
 }
 
 function taskList(a){return !a.length?empty('해당 업무가 없어요.'):db.cards?'<div class="cards">'+a.map(t=>`<div class="panel"><div class="between">${B(tile(t)+esc(name(t)),'focusTask('+t+')','name')}${star(t)}</div>${status(t)}<p class="sp">${esc(latest(t)?.result||'아직 결과 없음')}</p><div class="box">다음　${esc(T[t].next||'미정')}</div>${B('기록하기','add('+t+',today)','link sp')}</div>`).join('')+'</div>':`<div class="scroll"><table class="tasks ${db.dense?'tight':''}"><thead><tr><th></th><th>업무명</th><th>상태</th><th class="optional">다음 계획</th><th class="hide">최근 기록</th><th></th></tr></thead><tbody>${a.map(t=>`<tr class="${focusId===t?'selected':''}" onclick="if(!event.target.closest('button'))focusTask(${t})"><td>${star(t)}</td><td>${B(tile(t)+esc(name(t)),'focusTask('+t+')','name')}</td><td>${status(t)}</td><td class="optional next" title="${esc(T[t].next)}">${esc(T[t].next||'—')}</td><td class="hide muted nowrap">${latest(t)?md(latest(t).d):'—'}</td><td>${I('edit','add('+t+',today)','기록하기')}</td></tr>`).join('')}</tbody></table></div>`}
@@ -222,6 +347,9 @@ function toggleKpi(index) {
   render();
   document.getElementById('kpi-toggle-' + index).focus();
 }
+let managedKpis = [];
+let managedKpiNo;
+let managedTaskBack = '';
 async function loadKpis() {
   const panel = $('#kpiRegistry');
   if (!panel) return;
@@ -230,6 +358,7 @@ async function loadKpis() {
     const response = await fetch('kpis', {cache: 'no-store'});
     if (!response.ok) throw new Error();
     const rows = await response.json();
+    managedKpis = rows;
     panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>' +
       (rows.map(row => {
         const label = '#' + row.no + ' · ' + row.title;
@@ -237,8 +366,9 @@ async function loadKpis() {
           B('기록 보기', 'openKpiTaskRecords(' + Number(task.id) + ',' + JSON.stringify(task.title) + ')', 'link',
             task.title + ' 기록 보기') + '</div></li>').join('');
         return '<article class="box" aria-label="' + esc(label) + '"><div class="between"><h3>' + esc(label) +
-          '</h3>' + B('업무 추가', 'openKpiTaskForm(' + JSON.stringify(row.no) + ',' + JSON.stringify(label) + ')', 'btn') +
-          '</div><p class="muted">' + esc(row.area) + '</p>' +
+          '</h3><div class="row">' + B('KPI 상세', 'openManagedKpi(' + JSON.stringify(row.no) + ')', 'btn') +
+          (row.closed_on ? '' : B('업무 추가', 'openKpiTaskForm(' + JSON.stringify(row.no) + ',' + JSON.stringify(label) + ')', 'btn')) +
+          '</div></div><p class="muted">' + esc(row.area + ' · ' + (row.closed_on ? '종료' : '운영 중')) + '</p>' +
           (tasks ? '<ul class="sp">' + tasks + '</ul>' : '<p class="muted sp">등록된 업무가 없어요.</p>') + '</article>';
       }).join('') ||
         empty('등록된 KPI가 없어요.'));
@@ -247,9 +377,60 @@ async function loadKpis() {
   }
 }
 
-async function openKpiTaskRecords(taskId, title, context = '') {
+function openManagedKpi(no) {
+  const kpi = managedKpis.find(item => item.no === no);
+  if (!kpi) return;
+  managedKpiNo = no;
+  const unfinished = kpi.tasks.filter(task => task.status !== '완료');
+  const work = kpi.tasks.map(task => '<li><div class="between">' +
+    B(esc(task.title), 'openTaskFromKpi(' + task.id + ')', 'link') +
+    '<small>' + esc(task.status + ' · ' + (task.assignee || '미지정')) + '</small></div></li>').join('');
+  const context = '<p class="muted">' + esc(kpi.area + ' · ' + (kpi.closed_on ? '종료' : '운영 중')) + '</p>' +
+    (kpi.description ? '<p class="note">' + esc(kpi.description) + '</p>' : '') +
+    (kpi.closed_on ? '<section class="box"><h3>종료 결과</h3><p>종료일 · ' + esc(kpi.closed_on) +
+      '</p><p class="note">' + esc(kpi.closure_summary) + '</p></section>' : '') +
+    '<h3 class="top">연결된 업무 · ' + kpi.tasks.length + '건</h3>' +
+    (work ? '<ul class="sp">' + work + '</ul>' : empty('등록된 업무가 없어요.')) +
+    (!kpi.closed_on && unfinished.length ? '<section class="box"><h3>미완료 업무 · ' + unfinished.length +
+      '건</h3><ul>' + unfinished.map(task => '<li>' + esc(task.title) + '</li>').join('') + '</ul></section>' : '');
+  const actions = B('KPI 변경 이력', 'openManagementHistory("kpi",managedKpiNo)', 'btn') +
+    (kpi.closed_on ? B('KPI 재개','editManagedKpi("reopen")','pri') :
+      B('KPI 정보 수정','editManagedKpi("edit")','btn') + B('KPI 종료','editManagedKpi("close")','pri'));
+  modal('#' + esc(kpi.no) + ' · ' + esc(kpi.title), context, actions);
+}
+
+function openTaskFromKpi(id) {
+  const kpi = managedKpis.find(item => item.no === managedKpiNo);
+  const task = kpi?.tasks.find(row => row.id === id);
+  if (task) return openManagedTask({...task, area:kpi.area, kpi_title:kpi.title, closed_on:kpi.closed_on}, 'openManagedKpi(managedKpiNo)');
+}
+
+function editManagedKpi(action) {
+  const kpi = managedKpis.find(item => item.no === managedKpiNo);
+  if (!kpi) return;
+  const fields = action === 'edit' ?
+    formField('KPI 제목','title',kpi.title,{required:true}) +
+    formField('KPI 설명','description',kpi.description,{multiline:true}) :
+    action === 'close' ?
+      formField('종료일','closed_on',localWorkDate(),{type:'date',required:true}) +
+      formField('종료 결과 요약','closure_summary','',{multiline:true,required:true}) :
+      formField('KPI 재개 사유','reason','',{multiline:true,max:1000,required:true});
+  const [form, actions] = managementForm(fields,'saveManagedKpi(event,' + JSON.stringify(action) + ')','openManagedKpi(managedKpiNo)');
+  modal({edit:'KPI 정보 수정',close:'KPI 종료',reopen:'KPI 재개'}[action],
+    '<p class="muted">#' + esc(kpi.no) + ' · ' + esc(kpi.area) + '</p>' + form,actions);
+}
+
+function saveManagedKpi(event, action) {
+  const no = managedKpiNo;
+  return postManagement(event,'kpi-management',{no,action},async () => {
+    await loadKpis();
+    openManagedKpi(no);
+  });
+}
+
+async function openKpiTaskRecords(taskId, title, context = '', overview = '', actions = '') {
   modal(esc(title), (context ? '<p class="muted">' + esc(context) + '</p>' : '') +
-    '<section class="top" id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>');
+    overview + '<section class="top" id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>', actions);
   const panel = $('#taskRecords');
   await loadApproved();
   const records = approvedRows.filter(row => row.task_id === taskId);
@@ -292,7 +473,7 @@ function dailyTaskOptions(row) {
   const groups = dailyTaskGroups.filter(kpi => kpi.tasks.length).map(kpi =>
     '<optgroup label="' + esc('#' + kpi.no + ' · ' + kpi.title) + '">' +
     kpi.tasks.map(task => '<option value="db:' + task.id + '"' +
-      (task.id === row.taskId ? ' selected' : '') + '>' + esc(task.title) + '</option>').join('') + '</optgroup>'
+      (task.id === row.taskId ? ' selected' : '') + (kpi.closed_on || task.status === '완료' ? ' disabled' : '') + '>' + esc(task.title) + '</option>').join('') + '</optgroup>'
   ).join('');
   const pending = row.taskId && !dailyTask(row) ?
     '<option selected value="db:' + Number(row.taskId) + '">' + esc(row.taskTitle || '선택한 KPI 업무') + '</option>' : '';
@@ -300,7 +481,11 @@ function dailyTaskOptions(row) {
 }
 
 function dailyTask(row) {
-  return dailyTaskGroups.flatMap(kpi => kpi.tasks).find(task => task.id === row.taskId);
+  for (const kpi of dailyTaskGroups) {
+    const task = kpi.tasks.find(task => task.id === row.taskId);
+    if (task) return {...task, closedOn:kpi.closed_on};
+  }
+  return null;
 }
 
 function draftTaskName(row) {
@@ -327,7 +512,7 @@ function taskPlanKey(row) {
 }
 
 function currentTaskPlan(row) {
-  return row.taskId ? approvedRows.find(record => record.task_id === row.taskId)?.next_action || '' : T[row.t]?.next || '';
+  return row.taskId ? dailyTask(row)?.next_plan || '' : T[row.t]?.next || '';
 }
 
 function openKpiForm() {
@@ -400,7 +585,7 @@ function storeTask(t){let n=$('#tn').value.trim();if(!n)return $('#err').textCon
 x.changes.unshift(today+' · 분석자 A · '+(t<0?'업무 생성':Object.keys(x).filter(k=>x[k]!==T[t][k]).map(k=>({n:'이름',goal:'목적',find:'발견',hyp:'가설',next:'계획',s:'상태',k:'KPI'}[k])+' 변경').join(', ')||'정보 확인'));if(t<0){T.push(x);t=T.length-1}else T[t]=x;save();dlg.close();if(page==1)add(t,date);else{filter=0;focusTask(t)}}
 
 function resume(id){date=draft(id).d;go(1);let r=$('#r'+id);r.scrollIntoView({block:'center'});r.querySelector(draft(id).t<0&&!draft(id).taskId?'select':'textarea').focus()}
-function add(t,d,c=null){let o=blank(t,d);o.c=c;db.drafts.unshift(o);save();resume(o.id)}
+function add(t,d,c=null){let o=blank(t,d);if(connectedWorkspace)o.who=workspaceActor();o.c=c;db.drafts.unshift(o);save();resume(o.id)}
 function update(id,k,v,refresh=false){let o=draft(id);if(k=='t'&&o.c&&o.t!=v){o.c=null;msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')}o[k]=v;save();if(refresh)render()}
 function changeDate(d){if(!d)return;date=d;render()}
 function check(s,id,b){if(b)s.add(id);else s.delete(id)}
@@ -568,6 +753,7 @@ function selectAll(b){db.drafts.filter(x=>x.d===date).forEach(x=>check(chosen,x.
 let batch=[]
 function confirmShare(id){batch=db.drafts.filter(o=>o.d==date&&(id?o.id==id:chosen.has(o.id)))
 if(!batch.length)return msg('공유할 행을 선택해 주세요.')
+if(batch.some(o=>o.taskId && (dailyTask(o)?.closedOn || dailyTask(o)?.status === '완료')))return msg('완료 업무나 종료 KPI는 재개한 뒤 기록하세요.');
 if(batch.some(o=>!(o.taskId ? dailyTask(o) : T[o.t])||!o.what.trim()||o.rule===1&&!o.next.trim()))return msg('선택한 행의 업무, 수행 내용, 변경할 계획을 확인하세요.')
 let a=batch.filter(o=>o.rule)
 if(new Set(a.map(taskPlanKey)).size<a.length)return msg('한 업무의 계획 변경은 한 행에서만 지정하세요.')
@@ -584,7 +770,7 @@ async function publish() {
     ));
     const records = selected.map(row => ({
       draft_id: row.id, work_date: row.d, task: draftTaskName(row), task_id: row.taskId, body: row.what,
-      result: row.result, next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row),
+      result: row.result, next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row), change_plan: Boolean(row.rule),
       author: row.who, owners: row.members, kind: types[row.type],
       method: row.method, memo: row.memo, url: row.url, mode: row.c?.mode,
       conditions: row.c ? Object.fromEntries(fields.map((field, i) => [field, value(row.c, i)])) : {}
@@ -595,7 +781,7 @@ async function publish() {
       const response = await fetch('workspace-records', {
         method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(records)
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) { $('#err').textContent = (await response.json()).error || '저장하지 못했어요.'; return; }
     } catch {
       $('#err').textContent = 'SQLite에 저장하지 못했어요. 연결을 확인하고 다시 시도하세요.';
       return;
@@ -619,14 +805,14 @@ async function publish() {
   save();
   dlg.close();
   render();
-  if (connectedWorkspace) await loadApproved();
+  if (connectedWorkspace) await Promise.all([loadApproved(), loadDailyTasks()]);
   msg('Daily에 저장했어요.');
 }
 const value=(c,i)=>!c?'—':c.mode&&c.a[i]!=c.b[i]?c.a[i]+' / '+c.b[i]:c.a[i],conditionText=c=>c?[modes[c.mode],value(c,0),value(c,1),value(c,2),'Step '+value(c,3),value(c,4)].join(' · '):'조건 없음'
 let temp,prior,editing=false
 function configure(id){editing=true;temp=clone(draft(id));prior=L.find(o=>o.t===temp.t&&o.d<=temp.d&&o.c);config()}
 function config(){let o=temp,c=o.c
-modal('상세 설정 · '+esc(draftTaskName(o)),`<div class="between top"><h3>분석 조건</h3><div class="row">${prior?B('이전 조건 가져오기','temp.c=clone(prior.c);config()','btn'):''}${B(c?'조건 제거':'조건 추가',c?'temp.c=null;config()':"temp.c={mode:0,a:Array(5).fill(''),b:Array(5).fill('')};config()",'btn')}</div></div>`+(c?`<div class="box">${seg(modes,c.mode,"temp.c.mode=@;temp.c.b=[...temp.c.a];config()","row")}<div class="scroll sp"><table><tr><th>항목</th><th>대상 A</th>${c.mode?'<th>대상 B</th>':''}</tr>${fields.map((n,i)=>`<tr><th>${n}</th><td>${field('a',i)}</td>${c.mode?'<td>'+((c.mode===i+1&&i<2||c.mode===3&&i<4)?field('b',i):'<small>동일</small>')+'</td>':''}</tr>`).join('')}</table></div><small id="summary">${esc(conditionText(c))}</small></div>`:empty('조건 없이도 기록할 수 있어요.'))+['method','memo','members','url'].map((k,i)=>`<label class="sp">${['분석 방법','결론 및 메모','참여자 · 작성자는 분석자 A','근거 자료 경로 또는 URL'][i]}<input value="${esc(o[k])}" oninput="temp.${k}=this.value"></label>`).join(''),'<small>적용 전에는 원래 초안이 유지됩니다.</small>'+B('초안에 적용','applyConfig()','pri'))}
+modal('상세 설정 · '+esc(draftTaskName(o)),`<div class="between top"><h3>분석 조건</h3><div class="row">${prior?B('이전 조건 가져오기','temp.c=clone(prior.c);config()','btn'):''}${B(c?'조건 제거':'조건 추가',c?'temp.c=null;config()':"temp.c={mode:0,a:Array(5).fill(''),b:Array(5).fill('')};config()",'btn')}</div></div>`+(c?`<div class="box">${seg(modes,c.mode,"temp.c.mode=@;temp.c.b=[...temp.c.a];config()","row")}<div class="scroll sp"><table><tr><th>항목</th><th>대상 A</th>${c.mode?'<th>대상 B</th>':''}</tr>${fields.map((n,i)=>`<tr><th>${n}</th><td>${field('a',i)}</td>${c.mode?'<td>'+((c.mode===i+1&&i<2||c.mode===3&&i<4)?field('b',i):'<small>동일</small>')+'</td>':''}</tr>`).join('')}</table></div><small id="summary">${esc(conditionText(c))}</small></div>`:empty('조건 없이도 기록할 수 있어요.'))+['method','memo','members','url'].map((k,i)=>`<label class="sp">${['분석 방법','결론 및 메모','참여자','근거 자료 경로 또는 URL'][i]}<input value="${esc(o[k])}" oninput="temp.${k}=this.value"></label>`).join(''),'<small>적용 전에는 원래 초안이 유지됩니다.</small>'+B('초안에 적용','applyConfig()','pri'))}
 function field(k,i){return `<input aria-label="${fields[i]} ${k}" style="width:100%;padding:6px" value="${esc(temp.c[k][i])}" oninput="temp.c.${k}[${i}]=this.value.trim();syncC()">`}
 function syncC(){let c=temp.c;c.a.forEach((v,i)=>{if(!(i<2&&c.mode==i+1||i<4&&c.mode==3))c.b[i]=v});$('#summary').textContent=conditionText(c)}
 function applyConfig(){let c=temp.c;if(c){syncC();if([...c.a,...c.b].some(v=>!v)||c.mode&&c.a.join('|').toLowerCase()==c.b.join('|').toLowerCase())return $('#err').textContent='모든 조건을 채우고 비교 대상의 차이를 확인하세요.'}
@@ -672,7 +858,24 @@ function review() {
     '<section class="panel top"><h2>로컬 이관 도구 열기</h2><p class="sp">프로젝트 폴더의 <strong>DeepFlow.cmd</strong>를 실행한 뒤, 열린 홈에서 ‘자료 가져오기’를 선택하세요.</p></section>';
 }
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
-function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
+function workspaceProfile() {
+  if (!connectedWorkspace) return '';
+  return '<section class="panel top"><h3>로컬 사용자</h3>' +
+    '<form onsubmit="saveWorkspaceProfile(event)">' +
+      formField('내 이름','actor',workspaceActor(),{max:80,required:true}) +
+      '<p class="muted sp">담당자와 이름이 같은 업무를 내 업무로 표시합니다.</p>' +
+      '<button class="btn sp" type="submit">이름 저장</button></form></section>';
+}
+function saveWorkspaceProfile(event) {
+  event.preventDefault();
+  const actor = new FormData(event.currentTarget).get('actor').trim();
+  if (!actor) return msg('이름을 입력하세요.');
+  db.workspaceActor = actor;
+  save();
+  render();
+  msg('이름을 저장했어요.');
+}
+function settings(){return title('설정','브라우저별 화면 설정','')+workspaceProfile()+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
 function render(){document.body.dataset.page=page;nav();main.innerHTML=[home,daily,kpi,allTasks,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
 document.addEventListener('keydown',e=>{if(dlg.open||e.isComposing)return;if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();go(4)}
 if(e.target.closest('.entry')&&e.key==='Enter'&&!e.shiftKey&&e.target.matches('textarea')){e.preventDefault();if(e.ctrlKey||e.metaKey)confirmShare(e.target.closest('tr').id.slice(1));else e.target.blur()}})

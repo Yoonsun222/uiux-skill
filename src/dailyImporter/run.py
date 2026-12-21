@@ -10,6 +10,7 @@ import patterns
 from store import (
     connect, upload, decide, preview, resplit, dump, save_workspace_records,
     workspace_history, workspace_record_versions, revise_workspace_record, list_kpis, add_kpi, add_kpi_task, list_workspace_tasks,
+    management_history, save_task_management, save_kpi_management,
 )
 
 
@@ -59,6 +60,9 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 if action == "kpis":
                     result = list_kpis(db)
+                elif action == "management-history":
+                    query = parse_qs(path.query)
+                    result = management_history(db, query["kind"][0], query["id"][0])
                 elif action == "workspace-tasks":
                     result = list_workspace_tasks(db)
                 elif action == "jobs":
@@ -128,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 elif action == "kpis":
                     result = add_kpi(db, json.loads(body))
+                elif action == "task-management":
+                    result = save_task_management(db, json.loads(body))
+                elif action == "kpi-management":
+                    result = save_kpi_management(db, json.loads(body))
                 elif action == "kpi-tasks":
                     result = add_kpi_task(db, json.loads(body))
                 elif action == "workspace-revise":
