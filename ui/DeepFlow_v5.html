@@ -1,5 +1,8 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DeepFlow v6.2 · 분석 워크스페이스</title>
 <style>
+.kpiToggle{width:100%;justify-content:flex-start;text-align:left}.kpiToggle small{margin-left:auto;white-space:nowrap}
+#sharedRecords{scroll-margin-top:80px}
+.draftSearch{display:block;margin:16px 0 8px}.draftSearch input{display:block;width:min(100%,420px);margin-top:5px}
 .homeShortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
 .homeShortcuts button{background:white;border:1px solid var(--b);padding:12px 15px;justify-content:flex-start;text-align:left}
 .homeShortcuts button:hover,.homeShortcuts button:focus-visible{background:#f0efff;border-color:#7067df}
@@ -66,12 +69,19 @@ function homeShortcuts() {
   const shortcuts = [
     ['진행 중인 업무', T.filter(task => task.s === 0).length, 'openActiveTasks()'],
     ['작성 중인 초안', db.drafts.length, 'go(6)'],
-    ['오늘의 활동 기록', L.filter(log => log.d === today).length, 'date=today;go(1)']
+    ['오늘의 활동 기록', L.filter(log => log.d === today).length, 'openTodayRecords()']
   ];
   return '<nav class="homeShortcuts" aria-label="업무 바로가기">' +
     shortcuts.map(([label, count, action]) =>
       B('<span>' + label + '</span><strong>' + count + '건</strong>' + ic('right'), action)
     ).join('') + '</nav>';
+}
+function openTodayRecords() {
+  date = today;
+  go(1);
+  const heading = document.getElementById('sharedRecords');
+  heading.focus({preventScroll: true});
+  heading.scrollIntoView({block: 'start'});
 }
 function openActiveTasks() {
   go(3);
@@ -88,7 +98,25 @@ function taskList(a){return !a.length?empty('해당 업무가 없어요.'):db.ca
 function focusTask(t){focusId=t;tab=0;render();if(t>=0&&innerWidth<=900)$('#detail').scrollIntoView({block:'center'})}
 function detail(){let t=focusId,x=T[t],a=L.filter(o=>o.t===t)
 return `<section id="detail" class="panel stick"><div class="between"><small>${esc(kpis[x.k])}</small>${I('x','focusTask(-1)','상세 닫기')}</div><div class="between"><h2>${esc(x.n)}</h2>${status(t)}</div><div class="row sp">${B('업무 수정','editTask('+t+')','btn')}${B('기록 추가','add('+t+',today)','pri')}</div>${seg(['개요','이력','조건','자료','변경'],tab,'tab=@;render()','row tabs top')}${tab==0?['분석 목적','핵심 발견','현재 가설','다음 계획'].map((n,i)=>'<div class="top"><small>'+n+'</small><p class="note">'+esc(x[['goal','find','hyp','next'][i]]||'미등록')+'</p></div>').join('')+'<div class="box">최근 결과<p>'+esc(a[0]?.result||'미등록')+'</p></div>':tab==4?x.changes.map(n=>'<p class="box">'+esc(n)+'</p>').join('')||empty('변경 이력이 없어요.'):a.filter(o=>tab==1||(tab==2?o.c:o.url)).map(o=>`<div class="box"><small>${o.d} · ${types[o.type]} · ${esc(o.who)}</small><p>${esc(tab==2?conditionText(o.c):tab==3?o.url:o.what)}</p><p class="muted">${esc(o.result)}</p>${B('상세 보기',"showLog('"+o.id+"')",'link')}</div>`).join('')||empty('표시할 기록이 없어요.')}</section>`}
-function kpi(){return title('KPI 관리','장비 A · KPI '+(kpis.length-1)+'개',B('업무 추가','editTask(-1)','pri'))+`<div class="layout wide top"><section>${[1,2,3,4,0].map(k=>`<div class="panel"><h3>${kpis[k]}</h3>${T.map((x,t)=>x.k===k?`<div class="between sp">${B(tile(t)+esc(x.n),'focusTask('+t+')',focusId==t?'on':'name')}${status(t)}</div>`:'').join('')}</div>`).join('')}</section>${focusId>=0?detail():empty('업무를 선택하면 분석 목적과 누적 이력을 볼 수 있어요.')}</div>`}
+const foldedKpis = new Set();
+function toggleKpi(index) {
+  if (foldedKpis.has(index)) foldedKpis.delete(index);
+  else foldedKpis.add(index);
+  render();
+  document.getElementById('kpi-toggle-' + index).focus();
+}
+function kpi() {
+  const panels = [...kpis.keys()].slice(1).concat(0).map(index => {
+    const tasks = T.map((task, id) => ({task, id})).filter(({task}) => task.k === index);
+    const expanded = !foldedKpis.has(index);
+    const rows = tasks.map(({task, id}) =>
+      `<div class="between sp">${B(tile(id) + esc(task.n), 'focusTask(' + id + ')', focusId === id ? 'on' : 'name')}${status(id)}</div>`
+    ).join('');
+    return `<section class="panel"><h3><button class="kpiToggle" id="kpi-toggle-${index}" aria-expanded="${expanded}" aria-controls="kpi-list-${index}" onclick="toggleKpi(${index})">${esc(kpis[index])}<small>${tasks.length}건</small><span aria-hidden="true">${expanded ? '▾' : '▸'}</span></button></h3><div id="kpi-list-${index}" ${expanded ? '' : 'hidden'}>${rows || empty('등록된 업무가 없어요.')}</div></section>`;
+  }).join('');
+  return title('KPI 관리', '장비 A · KPI ' + (kpis.length - 1) + '개', B('업무 추가', 'editTask(-1)', 'pri')) +
+    `<div class="layout wide top"><section>${panels}</section>${focusId >= 0 ? detail() : empty('업무를 선택하면 분석 목적과 누적 이력을 볼 수 있어요.')}</div>`;
+}
 function closeModal(){if(editing&&JSON.stringify(temp)!=JSON.stringify(draft(temp.id))&&!confirm('적용하지 않은 상세 설정을 버릴까요?'))return;editing=false;dlg.close()}
 dlg.addEventListener('cancel',e=>{e.preventDefault();closeModal()})
 function modal(n,h,f=''){dlg.innerHTML=`<section><div class="between"><h2>${n}</h2>${I('x','closeModal()','닫기')}</div>${h}<p id="err" role="alert" style="color:#a44524"></p></section>${f?'<footer>'+f+'</footer>':''}`;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
@@ -103,7 +131,7 @@ function changeDate(d){if(!d)return;date=d;render()}
 function check(s,id,b){if(b)s.add(id);else s.delete(id)}
 function daily(){let start=day(date,-((new Date(date).getUTCDay()+6)%7)),a=db.drafts.filter(o=>o.d===date),ls=L.filter(o=>o.d===date)
 return title('Daily','개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+'<small>'+L.filter(o=>o.d===d).length+'건</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
-<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B('선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2>공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
+<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B('선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
 function entry(o){let id=o.id,action=k=>"update('"+id+"','"+k+"',",labels=[['수행 내용','관찰 결과'],['검증 내용','검증 결과'],['요청 데이터','확보 현황'],['논의 내용','결정 사항'],['공유 내용','피드백'],['조치 내용','조치 결과'],['업무 내용','특이 사항']][o.type]
 return `<tr id="r${id}"><td><input type="checkbox" aria-label="공유 대상 선택" ${chosen.has(id)?'checked':''} onchange="check(chosen,'${id}',this.checked);render()"></td><td><select aria-label="업무" onchange="${action('t')}+this.value,true)"><option value="-1">업무 선택</option>${opts(T.map(x=>x.n),o.t)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types,o.type)}</select></td>${['what','result'].map((k,i)=>`<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}<td><select aria-label="계획 처리" onchange="${action('rule')}+this.value,true)">${opts(plan,o.rule)}</select>${o.rule===1?`<textarea aria-label="새 계획" oninput="${action('next')}this.value)">${esc(o.next)}</textarea>`:'<small>'+esc(T[o.t]?.next||'등록된 계획 없음')+'</small>'}</td><td>${B(o.c?'조건 적용':'상세 설정',"configure('"+id+"')",o.c?'on':'btn')}${B('삭제',"discard('"+id+"')",'muted')}</td></tr>`}
 function discard(id){modal('초안을 삭제할까요?',empty('이 행만 삭제됩니다.'),B('취소','dlg.close()','btn')+B('삭제',"db.drafts=db.drafts.filter(o=>o.id!='"+id+"');dlg.close();save();render()",'pri'))}
@@ -146,7 +174,21 @@ function compare(diff=false){let a=L.filter(x=>pick.has(x.id));if(a.length<2)ret
 let rows=['업무','유형',...fields,'분석 방법','결과','메모'].map((n,i)=>{let vs=a.map(o=>[name(o.t),o.c?modes[o.c.mode]:'—',...fields.map((f,j)=>value(o.c,j)),o.method,o.result,o.memo][i]||'—'),changed=new Set(vs).size>1;return diff&&!changed?'':`<tr class="${changed?'changed':''}"><th>${n}</th>${vs.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`}).join('')
 modal('분석 이력 비교 · '+a.length+'건','<label class="top"><input type="checkbox" '+(diff?'checked':'')+' onchange="compare(this.checked)"> 차이점만 표시</label><div class="scroll sp"><table class="compare"><tr><th>기록일</th>'+a.map(x=>'<th>'+x.d+'</th>').join('')+'</tr>'+rows+'</table></div>'+(!rows?empty('비교 항목이 동일합니다.'):'')+empty('강조된 행은 값이 달라요. 수치 해석 전에 기간, 단위와 전처리 방법을 확인하세요.'));dlg.style.width='min(940px,96vw)'}
 dlg.addEventListener('close',()=>dlg.style.width='')
-function drafts(){return title('임시 저장','개인 초안 · '+db.drafts.length+'건')+'<div class="panel top">'+(db.drafts.map(o=>'<div class="between"><small>'+o.d+'</small>'+feed(o,true)+'</div>').join('')||empty('현재 초안이 없어요.'))+'</div>'}
+function draftRows(query = '') {
+  const term = query.trim().toLocaleLowerCase();
+  const matches = db.drafts.filter(item =>
+    [name(item.t), item.what, item.result, item.d].some(value =>
+      String(value || '').toLocaleLowerCase().includes(term))
+  );
+  return matches.map(item =>
+    '<div class="between"><small>' + esc(item.d) + '</small>' + feed(item, true) + '</div>'
+  ).join('') || empty(term ? '일치하는 초안이 없어요.' : '현재 초안이 없어요.');
+}
+function drafts() {
+  return title('임시 저장', '개인 초안 · ' + db.drafts.length + '건') +
+    '<label class="draftSearch">초안 검색<input type="search" placeholder="업무명, 내용 또는 날짜" oninput="document.getElementById(&quot;draftRows&quot;).innerHTML=draftRows(this.value)"></label>' +
+    '<div class="panel" id="draftRows">' + draftRows() + '</div>';
+}
 function review(){let a=[['장비 A!C8','1/2 (금) RF 검증','2026-01-02 · 직전 기록이 2025년 12월이며 금요일과 일치'],['Infra!B4','서버 점검','KPI 번호 미기재 · 일반 업무'],['장비 A!B20','#41 전압 확인 / #52 압력 점검','KPI 번호 기준 두 활동으로 분리']],x=a[rev]
 return title('자료 가져오기','Daily.xlsx · 샘플 검토 화면 · 실제 DB 반영 없음','')+'<div class="layout wide top"><div class="panel">'+a.map((y,i)=>B(y[0]+'　'+esc(y[1])+'　'+tag(['미검토','확정','보류'][db.review[i]],'c'+[0,2,1][db.review[i]]),'rev='+i+';render()','feed '+(i==rev?'on':''))).join('')+'</div><div class="panel"><h2>'+x[0]+'</h2>'+empty('원문 · '+x[1])+empty('변환 후보 · '+x[2])+'<div class="row top">'+B('보류','db.review[rev]=2;save();render()','btn')+B('확정','db.review[rev]=1;save();render()','pri')+'</div></div></div>'}
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
