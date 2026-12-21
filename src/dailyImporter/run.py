@@ -80,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == "workspace-versions":
                     result = workspace_record_versions(db, int(parse_qs(path.query)["id"][0]))
                 elif action == "workspace-history":
-                    result = workspace_history(db)
+                    result = workspace_history(db, parse_qs(path.query).get("date", [None])[0])
                 elif action == "daily":
                     result = [
                         dict(r)

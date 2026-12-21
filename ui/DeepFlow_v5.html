@@ -1,7 +1,7 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DeepFlow v6.2 · 분석 워크스페이스</title>
 <style>
 .kpiToggle{width:100%;justify-content:flex-start;text-align:left}.kpiToggle small{margin-left:auto;white-space:nowrap}
-#sharedRecords{scroll-margin-top:80px}
+#sharedRecords,#approvedPanel{scroll-margin-top:80px}
 .draftSearch{display:block;margin:16px 0 8px}.draftSearch input{display:block;width:min(100%,420px);margin-top:5px}
 .homeShortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
 .homeShortcuts button{background:white;border:1px solid var(--b);padding:12px 15px;justify-content:flex-start;text-align:left}
@@ -23,7 +23,15 @@ function ic(n){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" s
 Object.assign(icons,{list:'M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13',grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',settings:'M3 6h7m4 0h7M3 17h12m4 0h2M10 3h4v6h-4zM15 14h4v6h-4z',compare:'M4 8h16l-5-5M20 16H4l5 5',panel:'M3 4h18v16H3zM9 4v16',file:'M6 2h8l5 5v15H6zM14 2v6h5M9 12h7m-7 4h7'})
 const B=(s,a,c='',title='')=>`<button class="${c}" onclick="${esc(a)}" title="${esc(title)}">${s}</button>`,I=(n,a,l,c='small')=>B(ic(n),a,c,l),tag=(s,c='',dot=false)=>`<span class="tag ${c}">${dot?'<i></i>':''}${esc(s)}</span>`,opts=(a,v)=>a.map((n,i)=>`<option value="${i}" ${v==i?'selected':''}>${esc(n)}</option>`).join(''),seg=(a,v,act,c='seg')=>`<div class="${c}">${a.map((n,i)=>B(n,act.replace('@',i),i==v?'on':'')).join('')}</div>`,empty=s=>`<p class="box muted">${s}</p>`
 const names=['홈','Daily','KPI 관리','전체 업무','분석 탐색','즐겨찾기','임시 저장','자료 가져오기','설정'],states=['진행 중','대기','완료','미착수'],types=['분석','검증','데이터 확보','회의','공유','조치','기타'],symbols=['wave','cube','temp','chart','layers','settings','file','clock'],modes=['단일 분석','호기 비교','Recipe 비교','기타 비교'],fields=['호기','Recipe','PM','Step','Sensor'],kpis=['일반 업무','#41 전압 이상 원인 확인','#52 Chamber 상태 모니터링','#58 공정 편차 분석','#63 설비 데이터 관리'],plan=['기존 계획 유지','새 계획으로 변경','기존 계획 완료']
-const today='2026-12-21',day=(d,n=0)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10),md=d=>d==today?'오늘':d.slice(5).replace('-','.'),weekday=d=>'일월화수목금토'[new Date(d).getUTCDay()],uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6),clone=x=>JSON.parse(JSON.stringify(x))
+const connectedWorkspace = location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname.endsWith('/workspace');
+function localWorkDate() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return now.getFullYear() + '-' + month + '-' + day;
+}
+let today = connectedWorkspace ? localWorkDate() : '2026-12-21';
+const day=(d,n=0)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10),md=d=>d==today?'오늘':d.slice(5).replace('-','.'),weekday=d=>'일월화수목금토'[new Date(d).getUTCDay()],uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6),clone=x=>JSON.parse(JSON.stringify(x))
 const key='deepflow-demo-v5.1'
 let db,local=true
 try{db=JSON.parse(localStorage.getItem(key))}catch{local=false}
@@ -52,19 +60,19 @@ const T=db.tasks,L=db.logs,latest=t=>L.find(x=>x.t==t),draft=id=>db.drafts.find(
 function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{local=false}}
 function msg(s){let el=$('#toast');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3000)}
 function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil').hidden}
-const connectedWorkspace = location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname.endsWith('/workspace');
 let demoTaskView = false;
 function go(p, showDemoTasks = false){
+  if (connectedWorkspace) today = localWorkDate();
   demoTaskView = p === 3 && showDemoTasks;
   if (p === 7 && connectedWorkspace) {
     location.assign('./?from=workspace');
     return;
   }
-  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();if(connectedWorkspace && p===1) loadDailyTasks();if(connectedWorkspace && p===3 && !demoTaskView) loadWorkspaceTasks();}
+  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();if(connectedWorkspace && p===1) loadDailyTasks();if(connectedWorkspace && p===3 && !demoTaskView) loadWorkspaceTasks();if(connectedWorkspace && p===0) loadHome();}
 const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
-$('aside').innerHTML=`<div class="brand" title="로고 선택" tabindex="0" role="button" onclick="go(8)" onkeydown="if(event.key===&quot;Enter&quot;)go(8)">${marks[db.mark||0]}<span>DeepFlow</span></div>`+names.map((n,i)=>(i===8?'<div class="bottom">':'')+(labels[i]?'<div class="group">'+labels[i]+'</div>':'')+B(ic(['home','cal','chart','list','search','star','edit','up','settings'][i])+'<span>'+n+'</span>'+(i===6?'<b>'+db.drafts.length+'</b>':''),'go('+i+')','nav '+(i===page?'on':''),n)).join('')+'<small style="display:block;margin:10px 12px">v6.2 · '+(local?'로컬 데모':'일시 저장')+'</small></div>'
+$('aside').innerHTML=`<div class="brand" title="로고 선택" tabindex="0" role="button" onclick="go(8)" onkeydown="if(event.key===&quot;Enter&quot;)go(8)">${marks[db.mark||0]}<span>DeepFlow</span></div>`+names.map((n,i)=>(i===8?'<div class="bottom">':'')+(labels[i]?'<div class="group">'+labels[i]+'</div>':'')+B(ic(['home','cal','chart','list','search','star','edit','up','settings'][i])+'<span>'+n+'</span>'+(i===6?'<b>'+db.drafts.length+'</b>':''),'go('+i+')','nav '+(i===page?'on':''),n)).join('')+'<small style="display:block;margin:10px 12px">v6.2 · '+(connectedWorkspace?'로컬 SQLite':local?'로컬 데모':'일시 저장')+'</small></div>'
 $('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile small')}${I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop small')}<b>장비 A</b><span class="hide muted"> ${ic('right')} ${names[page]}</span></div>${B(ic('search')+'업무 및 분석 이력 검색<kbd>/</kbd>','go(4)','search')}<div class="flex"><span class="sq avatar c2">A</span><b class="hide">분석자 A</b></div>`
 }
 const title=(s,sub='',a=B(ic('plus')+'새 기록','add(-1,today)','pri'))=>`<div class="between pageTitle"><div><h1>${s}</h1>${sub?'<small>'+sub+'</small>':''}</div><div class="row">${a}</div></div>`
@@ -79,15 +87,63 @@ function homeShortcuts() {
     ['작성 중인 초안', db.drafts.length, 'go(6)'],
     ['오늘의 활동 기록', L.filter(log => log.d === today).length, 'openTodayRecords()']
   ];
+  return shortcutButtons(shortcuts);
+}
+
+function shortcutButtons(shortcuts) {
   return '<nav class="homeShortcuts" aria-label="업무 바로가기">' +
     shortcuts.map(([label, count, action]) =>
       B('<span>' + label + '</span><strong>' + count + '건</strong>' + ic('right'), action)
     ).join('') + '</nav>';
 }
+function home() {
+  if (!connectedWorkspace) return workspace();
+  const label = new Intl.DateTimeFormat('ko-KR', {dateStyle:'full'}).format(new Date(today + 'T00:00:00'));
+  return title('오늘의 업무', ic('cal') + esc(label), B(ic('edit')+'새 기록','add(-1,localWorkDate())','pri')) +
+    '<div id="liveHomeShortcuts">' + shortcutButtons([['작성 중인 초안', db.drafts.length, 'go(6)']]) + '</div>' +
+    '<section class="panel top" id="homeWork" aria-live="polite">SQLite 업무와 기록을 불러오는 중…</section>';
+}
+
+function openAllTasksFromHome() {
+  workspaceTaskQuery = '';
+  go(3);
+}
+
+async function loadHome() {
+  const panel = $('#homeWork');
+  const shortcuts = $('#liveHomeShortcuts');
+  if (!panel || !shortcuts) return;
+  const workDate = today;
+  try {
+    const responses = await Promise.all([
+      fetch('workspace-tasks', {cache:'no-store'}),
+      fetch('workspace-history?date=' + encodeURIComponent(workDate), {cache:'no-store'})
+    ]);
+    if (responses.some(response => !response.ok)) throw new Error();
+    const [tasks, records] = await Promise.all(responses.map(response => response.json()));
+    if (panel !== $('#homeWork')) return;
+    shortcuts.innerHTML = shortcutButtons([
+      ['전체 업무', tasks.length, 'openAllTasksFromHome()'],
+      ['작성 중인 초안', db.drafts.length, 'go(6)'],
+      ['오늘의 활동 기록', records.length, 'openTodayRecords()']
+    ]);
+    const work = tasks.slice(0, 5).map(task => '<div class="box"><strong>' +
+      esc(task.title) + '</strong><p class="muted">' +
+      esc([task.area, task.kpi_no && '#' + task.kpi_no].filter(Boolean).join(' · ')) + '</p></div>');
+    panel.innerHTML = '<div class="between"><h2>등록된 업무</h2>' +
+      B('전체 보기', 'openAllTasksFromHome()', 'link') + '</div>' +
+      (work.join('') || empty('SQLite에 등록된 업무가 없어요.'));
+  } catch {
+    panel.innerHTML = empty('SQLite 업무와 기록을 불러오지 못했어요.') +
+      B('다시 불러오기', 'loadHome()', 'btn sp');
+  }
+}
+
 function openTodayRecords() {
+  if (connectedWorkspace) today = localWorkDate();
   date = today;
   go(1);
-  const heading = document.getElementById('sharedRecords');
+  const heading = document.getElementById(connectedWorkspace ? 'approvedPanel' : 'sharedRecords');
   heading.focus({preventScroll: true});
   heading.scrollIntoView({block: 'start'});
 }
@@ -388,12 +444,18 @@ function matchesApproved(row) {
 }
 
 function approvedPanel() {
-  return connectedWorkspace ? '<section id="approvedPanel" class="panel top" aria-label="SQLite 기록"></section>' : '';
+  return connectedWorkspace ? '<section id="approvedPanel" class="panel top" tabindex="-1" aria-label="SQLite 기록"></section>' : '';
 }
 
 function displayApproved() {
   const panel = $('#approvedPanel');
   if (!panel) return;
+  if (page === 1) {
+    for (const count of main.querySelectorAll('[data-record-day]')) {
+      count.textContent = approvedStatus ? '—' :
+        approvedRows.filter(row => row.work_date === count.dataset.recordDay).length + '건';
+    }
+  }
   const rows = approvedRows.filter(row => page === 1 ? row.work_date === date : matchesApproved(row));
   const latestDate = approvedRows[0]?.work_date;
   const jump = page === 1 && latestDate && latestDate !== date ?
@@ -497,8 +559,8 @@ async function openRecordVersions(id) {
 }
 
 function daily(){let start=day(date,-((new Date(date).getUTCDay()+6)%7)),a=db.drafts.filter(o=>o.d===date),ls=L.filter(o=>o.d===date)
-return title('Daily',connectedWorkspace ? '개인 초안은 이 브라우저에 저장돼요. SQLite에 저장할 행을 선택하세요.' : '개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+'<small>'+L.filter(o=>o.d===d).length+'건</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
-${approvedPanel()}<p class="muted" id="dailyTaskStatus" role="status">${esc(dailyTaskStatus)}</p><div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B(connectedWorkspace ? '선택한 기록 저장' : '선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
+return title('Daily',connectedWorkspace ? '개인 초안은 이 브라우저에 저장돼요. SQLite에 저장할 행을 선택하세요.' : '개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+ '<small'+(connectedWorkspace?' data-record-day="'+d+'"':'')+'>'+(connectedWorkspace?'—':L.filter(o=>o.d===d).length+'건')+'</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
+${approvedPanel()}<p class="muted" id="dailyTaskStatus" role="status">${esc(dailyTaskStatus)}</p><div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B(connectedWorkspace ? '선택한 기록 저장' : '선택한 기록 공유 (데모)','confirmShare()','pri')}</footer>${connectedWorkspace ? '' : '<div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · '+ls.length+'건</h2>'+ (ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.'))+'</div>'}`}
 function entry(o){let id=o.id,action=k=>"update('"+id+"','"+k+"',",labels=[['수행 내용','관찰 결과'],['검증 내용','검증 결과'],['요청 데이터','확보 현황'],['논의 내용','결정 사항'],['공유 내용','피드백'],['조치 내용','조치 결과'],['업무 내용','특이 사항']][o.type]
 return `<tr id="r${id}"><td><input type="checkbox" aria-label="공유 대상 선택" ${chosen.has(id)?'checked':''} onchange="check(chosen,'${id}',this.checked);render()"></td><td><select aria-label="업무" data-draft-task="${id}" onchange="selectDailyTask('${id}',this.value)">${dailyTaskOptions(o)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types,o.type)}</select></td>${['what','result'].map((k,i)=>`<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}<td><select aria-label="계획 처리" onchange="${action('rule')}+this.value,true)">${opts(plan,o.rule)}</select>${o.rule===1?`<textarea aria-label="새 계획" oninput="${action('next')}this.value)">${esc(o.next)}</textarea>`:'<small>'+esc(currentTaskPlan(o)||'등록된 계획 없음')+'</small>'}</td><td>${B(o.c?'조건 적용':'상세 설정',"configure('"+id+"')",o.c?'on':'btn')}${B('삭제',"discard('"+id+"')",'muted')}</td></tr>`}
 function discard(id){modal('초안을 삭제할까요?',empty('이 행만 삭제됩니다.'),B('취소','dlg.close()','btn')+B('삭제',"db.drafts=db.drafts.filter(o=>o.id!='"+id+"');dlg.close();save();render()",'pri'))}
@@ -610,12 +672,13 @@ function review() {
     '<section class="panel top"><h2>로컬 이관 도구 열기</h2><p class="sp">프로젝트 폴더의 <strong>DeepFlow.cmd</strong>를 실행한 뒤, 열린 홈에서 ‘자료 가져오기’를 선택하세요.</p></section>';
 }
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
-function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '데모 기준일은 2026년 12월 21일입니다. 초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
-function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,allTasks,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
+function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
+function render(){document.body.dataset.page=page;nav();main.innerHTML=[home,daily,kpi,allTasks,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
 document.addEventListener('keydown',e=>{if(dlg.open||e.isComposing)return;if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();go(4)}
 if(e.target.closest('.entry')&&e.key==='Enter'&&!e.shiftKey&&e.target.matches('textarea')){e.preventDefault();if(e.ctrlKey||e.metaKey)confirmShare(e.target.closest('tr').id.slice(1));else e.target.blur()}})
 window.addEventListener('resize',()=>document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100))
 save();render()
+if (connectedWorkspace) loadHome();
 </script><style>.box .tag{white-space:normal}.entry select{max-width:100%}.entry{table-layout:fixed}.panel .feed{overflow-wrap:anywhere}.tasks .name{word-break:keep-all}.nav{flex-shrink:0}@media(min-width:1251px){.wide .tasks .next{max-width:140px}}@media(max-width:900px){.entry select{width:48%}.entry td:nth-child(5) select{width:100%}}@media(max-width:650px){.hero>svg{width:80%}.tasks .name{overflow-wrap:anywhere}.hero .between{margin-top:5px}.tasks{table-layout:fixed}.tasks td:nth-child(2){width:auto}.tasks th:nth-child(3){width:75px}.panel.stick{scroll-margin-top:65px}}.entry th:first-child{width:40px}.entry th:nth-child(2){width:21%}.entry th:last-child{width:94px}.entry td:last-child button{display:flex;white-space:nowrap;margin:auto}.entry .btn{padding-inline:6px}.tasks td{padding-block:6px}.tight td{padding-block:3px}.tight .sq{width:25px;height:25px}.tight .name{padding-block:1px}
 @media(min-width:901px) and (max-height:820px){main{padding-top:17px}.hero{padding:16px 23px;margin:13px 0 16px}.tasks td{padding-block:4px}.tight td{padding-block:2px}.tabs.sp{margin-top:4px}}
 @media(max-width:650px){.tasks th:first-child{width:29px}.tasks th:last-child{width:36px}.tasks th:nth-child(3){width:70px}.hero .between{display:flex}.hero button{margin:3px 0 7px;font-size:12px;padding:6px 9px}.hero p{margin-top:5px}.tasks td:nth-child(2){min-width:0}.entry td:last-child{display:flex}.entry td:last-child button{margin:0}}

@@ -218,12 +218,12 @@ def revise_workspace_record(db, data):
     return {"version": version + 1}
 
 
-def workspace_history(db):
+def workspace_history(db, work_date=None):
     imported = [
         dict(row, origin="이관", conditions=json.loads(row["conditions"]))
         for row in db.execute(
             "SELECT d.*, a.task_id FROM daily_people d JOIN activity a ON a.id=d.activity_id "
-            "ORDER BY d.activity_id DESC"
+            "WHERE (? IS NULL OR d.work_date=?) ORDER BY d.activity_id DESC", (work_date, work_date)
         )
     ]
     native = [
@@ -233,7 +233,8 @@ def workspace_history(db):
         for row in db.execute(
             "SELECT r.*, COALESCE((SELECT MAX(h.version) FROM workspace_record_history h "
             "WHERE h.record_id=r.id), 1) AS version, t.kpi_no, t.area FROM workspace_record r "
-            "LEFT JOIN task t ON t.id=r.task_id ORDER BY r.id DESC"
+            "LEFT JOIN task t ON t.id=r.task_id WHERE (? IS NULL OR r.work_date=?) ORDER BY r.id DESC",
+            (work_date, work_date)
         )
     ]
     return sorted(native + imported, key=lambda row: row["work_date"], reverse=True)
