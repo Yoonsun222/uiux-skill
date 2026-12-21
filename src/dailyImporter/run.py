@@ -7,7 +7,10 @@ from email.policy import default
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 import patterns
-from store import connect, upload, decide, preview, resplit, dump, save_workspace_records, workspace_history
+from store import (
+    connect, upload, decide, preview, resplit, dump, save_workspace_records,
+    workspace_history, workspace_record_versions, revise_workspace_record,
+)
 
 
 WORKSPACE = Path(__file__).resolve().parents[2] / "ui" / "DeepFlow_v5.html"
@@ -70,6 +73,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif action=="report":
                     report=patterns.original(db,int(parse_qs(path.query)["b"][0]))
                     return self.reply(patterns.html(report),"text/html")
+                elif action == "workspace-versions":
+                    result = workspace_record_versions(db, int(parse_qs(path.query)["id"][0]))
                 elif action == "workspace-history":
                     result = workspace_history(db)
                 elif action == "daily":
@@ -117,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
                         parts["master"].get_payload(decode=True) if "master" in parts else b"",
                         cfg,
                     )
+                elif action == "workspace-revise":
+                    result = revise_workspace_record(db, json.loads(body))
                 elif action == "workspace-records":
                     result = save_workspace_records(db, json.loads(body))
                 elif action == "save":

@@ -207,8 +207,78 @@ function openApproved(id) {
     ['관찰',row.observation],['결과',row.result],['다음 계획',row.next_action],
     ['분석 조건',Object.entries(row.conditions).map(pair => pair.join(' · ')).join('\n')],
     ['원작성자',row.author],['담당자',row.owners],['검토자',row.reviewer],['활동 유형',row.kind],['방법',row.method],['메모',row.memo],['근거 자료',row.url],['출처',recordSource(row)]];
-  modal(esc(row.task), fields.filter(([,v]) => v).map(([label,v]) =>
-    '<div class="box"><small>'+label+'</small><p class="note">'+esc(v)+'</p></div>').join(''));
+  const content = fields.filter(([,v]) => v).map(([label,v]) =>
+    '<div class="box"><small>'+label+'</small><p class="note">'+esc(v)+'</p></div>').join('');
+  const native = row.origin === 'Daily';
+  const actions = native ? B('변경 이력', 'openRecordVersions(' + id + ')', 'btn') +
+    B('수정', 'editDailyRecord(' + id + ')', 'pri') : '';
+  modal(esc(row.task), (native ? '<p class="muted">버전 ' + row.version + '</p>' : '') + content, actions);
+}
+
+function editDailyRecord(id) {
+  const row = approvedRows.find(record => record.activity_id === id && record.origin === 'Daily');
+  if (!row) return;
+  modal('Daily 기록 수정', '<form id="recordEdit" onsubmit="saveDailyRevision(event,' + id + ',' + row.version + ')">' +
+    '<label class="top">수행 내용<textarea id="revisionBody" rows="4" required>' + esc(row.body) + '</textarea></label>' +
+    '<label class="sp">결과<textarea id="revisionResult" rows="3">' + esc(row.result) + '</textarea></label>' +
+    '<label class="sp">수정 사유<textarea id="revisionReason" rows="2" required></textarea></label></form>',
+    B('취소', 'if(!publishing)openApproved(' + id + ')', 'btn') +
+    '<button class="pri" type="submit" form="recordEdit">수정 저장</button>');
+}
+
+async function saveDailyRevision(event, id, version) {
+  event.preventDefault();
+  if (publishing) return;
+  const submit = dlg.querySelector('[form="recordEdit"]');
+  const body = $('#revisionBody').value;
+  const result = $('#revisionResult').value;
+  const reason = $('#revisionReason').value.trim();
+  if (!body.trim() || !reason) {
+    $('#err').textContent = '수행 내용과 수정 사유를 입력하세요.';
+    return;
+  }
+  publishing = true;
+  submit.disabled = true;
+  try {
+    const response = await fetch('workspace-revise', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: -id, version, body, result, reason})
+    });
+    const saved = await response.json();
+    if (!response.ok) {
+      $('#err').textContent = saved.error || '수정 내용을 저장하지 못했어요.';
+      return;
+    }
+    const row = approvedRows.find(record => record.activity_id === id);
+    if (row) Object.assign(row, {body, result, version: saved.version});
+    displayApproved();
+    openApproved(id);
+    msg('수정 내용을 저장했어요.');
+  } catch {
+    $('#err').textContent = '수정 내용을 저장하지 못했어요. 연결을 확인하세요.';
+  } finally {
+    publishing = false;
+    submit.disabled = false;
+  }
+}
+
+async function openRecordVersions(id) {
+  modal('변경 이력', '<div id="recordVersions" role="status">변경 이력을 불러오는 중…</div>',
+    B('상세로 돌아가기', 'openApproved(' + id + ')', 'btn'));
+  const panel = $('#recordVersions');
+  try {
+    const response = await fetch('workspace-versions?id=' + -id, {cache: 'no-store'});
+    if (!response.ok) throw new Error();
+    const versions = await response.json();
+    panel.innerHTML = versions.map(change =>
+      '<section class="box"><h3>버전 ' + (change.version - 1) + ' → ' + change.version + '</h3>' +
+      '<p>수정 사유 · ' + esc(change.reason) + '</p><small>수정 시각 (UTC) · ' + esc(change.changed_at) + '</small>' +
+      '<div class="sp"><small>이전 수행 내용</small><p class="note">' + esc(change.previous.body) + '</p></div>' +
+      '<div><small>이전 결과</small><p class="note">' + esc(change.previous.result || '—') + '</p></div></section>'
+    ).join('') || empty('아직 변경 이력이 없어요.');
+  } catch {
+    panel.textContent = '변경 이력을 불러오지 못했어요.';
+  }
 }
 
 function daily(){let start=day(date,-((new Date(date).getUTCDay()+6)%7)),a=db.drafts.filter(o=>o.d===date),ls=L.filter(o=>o.d===date)

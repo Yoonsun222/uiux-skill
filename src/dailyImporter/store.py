@@ -21,6 +21,14 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS workspace_record(
         id INTEGER PRIMARY KEY, draft_id TEXT NOT NULL UNIQUE, work_date TEXT NOT NULL, payload TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS workspace_record_history(
+        record_id INTEGER NOT NULL REFERENCES workspace_record(id),
+        version INTEGER NOT NULL,
+        previous_payload TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(record_id, version)
+    );
     CREATE TABLE IF NOT EXISTS batch(id INTEGER PRIMARY KEY, digest TEXT UNIQUE, filename TEXT, daily BLOB, ledger BLOB, registry TEXT, mapping TEXT, warnings TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS fragment(id INTEGER PRIMARY KEY,batch_id INTEGER REFERENCES batch, sheet TEXT,cell TEXT,part INTEGER,payload TEXT,decision TEXT DEFAULT '대기', UNIQUE(batch_id,sheet,cell,part));
     CREATE TABLE IF NOT EXISTS kpi(no TEXT PRIMARY KEY,area TEXT,title TEXT,source TEXT);
@@ -88,14 +96,61 @@ def save_workspace_records(db, rows):
     return {"saved": len(prepared)}
 
 
+def workspace_record_versions(db, record_id):
+    return [
+        dict(version=row["version"], reason=row["reason"], changed_at=row["changed_at"],
+             previous=json.loads(row["previous_payload"]))
+        for row in db.execute(
+            "SELECT version, previous_payload, reason, changed_at FROM workspace_record_history "
+            "WHERE record_id=? ORDER BY version DESC", (record_id,)
+        )
+    ]
+
+
+def revise_workspace_record(db, data):
+    record_id, expected = data.get("id"), data.get("version")
+    body, result, reason = (data.get(key) for key in ("body", "result", "reason"))
+    if type(record_id) is not int or record_id < 1 or type(expected) is not int or expected < 1:
+        raise ValueError("기록 번호와 버전을 확인하세요.")
+    if not all(isinstance(value, str) for value in (body, result, reason)) or not body.strip() or not reason.strip():
+        raise ValueError("수행 내용과 수정 사유를 입력하세요.")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT payload FROM workspace_record WHERE id=?", (record_id,)
+        ).fetchone()
+        if row is None:
+            raise ValueError("수정할 기록을 찾을 수 없어요.")
+        version = db.execute(
+            "SELECT COALESCE(MAX(version), 1) FROM workspace_record_history WHERE record_id=?",
+            (record_id,),
+        ).fetchone()[0]
+        if expected != version:
+            raise ValueError("다른 화면에서 이미 수정했어요. 기록을 새로고침한 뒤 다시 시도하세요.")
+        record = json.loads(row["payload"])
+        if record.get("body") == body and record.get("result") == result:
+            raise ValueError("변경한 내용이 없어요.")
+        record.update(body=body, result=result)
+        db.execute(
+            "INSERT INTO workspace_record_history(record_id,version,previous_payload,reason) VALUES(?,?,?,?)",
+            (record_id, version + 1, row["payload"], reason.strip()),
+        )
+        db.execute("UPDATE workspace_record SET payload=? WHERE id=?", (dump(record), record_id))
+    return {"version": version + 1}
+
+
 def workspace_history(db):
     imported = [
         dict(row, origin="이관", conditions=json.loads(row["conditions"]))
         for row in db.execute("SELECT * FROM daily_people ORDER BY activity_id DESC")
     ]
     native = [
-        dict(json.loads(row["payload"]), origin="Daily", activity_id=-row["id"], work_date=row["work_date"])
-        for row in db.execute("SELECT id,work_date,payload FROM workspace_record ORDER BY id DESC")
+        dict(json.loads(row["payload"]), origin="Daily", activity_id=-row["id"],
+             work_date=row["work_date"], version=row["version"])
+        for row in db.execute(
+            "SELECT r.*, COALESCE((SELECT MAX(h.version) FROM workspace_record_history h "
+            "WHERE h.record_id=r.id), 1) AS version FROM workspace_record r ORDER BY r.id DESC"
+        )
     ]
     return sorted(native + imported, key=lambda row: row["work_date"], reverse=True)
 
