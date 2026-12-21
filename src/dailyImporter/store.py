@@ -65,6 +65,16 @@ def connect(path):
     return db
 
 
+def list_workspace_tasks(db):
+    return [
+        dict(row)
+        for row in db.execute(
+            "SELECT t.id,t.title,t.area,t.kpi_no,k.title AS kpi_title "
+            "FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no ORDER BY t.title,t.id"
+        )
+    ]
+
+
 def list_kpis(db):
     kpis = {
         row["no"]: dict(row, tasks=[])

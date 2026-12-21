@@ -53,12 +53,14 @@ function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{local=fal
 function msg(s){let el=$('#toast');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3000)}
 function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil').hidden}
 const connectedWorkspace = location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname.endsWith('/workspace');
-function go(p){
+let demoTaskView = false;
+function go(p, showDemoTasks = false){
+  demoTaskView = p === 3 && showDemoTasks;
   if (p === 7 && connectedWorkspace) {
     location.assign('./?from=workspace');
     return;
   }
-  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();if(connectedWorkspace && p===1) loadDailyTasks();}
+  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();if(connectedWorkspace && p===2) loadKpis();if(connectedWorkspace && p===1) loadDailyTasks();if(connectedWorkspace && p===3 && !demoTaskView) loadWorkspaceTasks();}
 const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
@@ -90,7 +92,7 @@ function openTodayRecords() {
   heading.scrollIntoView({block: 'start'});
 }
 function openActiveTasks() {
-  go(3);
+  go(3, true);
   filter = 1;
   render();
 }
@@ -100,6 +102,59 @@ return title(h?'오늘의 업무':names[page],h?ic('cal')+' 데모 기준일 · 
 (h ? homeShortcuts() : '')+
 (h&&o?`<div class="hero"><div class="heroMeta"><span>${ic('clock')} 최근 분석</span><small>${esc(kpis[T[o.t].k])}</small></div><h2>${esc(name(o.t))}</h2><p>${esc(o.result||o.what)}</p><div class="heroAction">${B('이어서 기록 '+ic('arrow'),'add('+o.t+',today)')}<p><b>다음 계획</b>${esc(T[o.t].next||'미정')}</p></div></div>`:'')+
 (f?savedView():'')+`<div class="layout ${focusId>=0?'wide':''} ${!h?'top':''}" ${!h&&focusId<0?'style="grid-template-columns:1fr"':''}><section class="work"><div class="between"><h2>${h?'내 업무':'업무 목록'}<span class="num">${a.length}</span></h2><div class="row">${B(sort?'이름순  ↓':'최신순 ↓','sort=1-sort;render()','muted')}${seg([ic('list')+' 목록',ic('grid')+' 카드'],+db.cards,'db.cards=!!@;save();render()')}</div></div>${seg(['전체',...states].map((s,i)=>s+' <span>'+T.filter((x,j)=>(!f||db.stars.includes(j))&&(!i||x.s==i-1)).length+'</span>'),filter,'filter=@;render()','row tabs sp')}<div class="sp">${taskList(a)}</div></section>${focusId>=0?detail():h?rail():''}</div>`}
+let workspaceTasks = [];
+let workspaceTaskQuery = '';
+
+function allTasks() {
+  if (!connectedWorkspace || demoTaskView) return workspace();
+  return title('전체 업무', '', B(ic('plus') + '새 기록', 'add(-1,today)', 'pri')) +
+    '<section class="panel top"><label class="draftSearch">업무 검색<input id="workspaceTaskQuery" type="search" ' +
+    'placeholder="업무명, 업무 영역 또는 KPI 번호" value="' + esc(workspaceTaskQuery) +
+    '" oninput="workspaceTaskQuery=this.value;showWorkspaceTasks()"></label>' +
+    '<div id="workspaceTasks" aria-live="polite"></div></section>';
+}
+
+async function loadWorkspaceTasks() {
+  const panel = $('#workspaceTasks');
+  if (!panel) return;
+  panel.textContent = '업무를 불러오는 중…';
+  const query = $('#workspaceTaskQuery');
+  query.disabled = true;
+  try {
+    const response = await fetch('workspace-tasks', {cache: 'no-store'});
+    if (!response.ok) throw new Error();
+    const tasks = await response.json();
+    if (panel !== $('#workspaceTasks')) return;
+    workspaceTasks = tasks;
+    query.disabled = false;
+    showWorkspaceTasks();
+  } catch {
+    panel.innerHTML = empty('업무를 불러오지 못했어요.') + B('다시 불러오기', 'loadWorkspaceTasks()', 'btn sp');
+  }
+}
+
+function showWorkspaceTasks() {
+  const panel = $('#workspaceTasks');
+  if (!panel) return;
+  const term = workspaceTaskQuery.trim().toLowerCase();
+  const rows = workspaceTasks.filter(task => [task.title, task.area, task.kpi_title, task.kpi_no,
+    task.kpi_no && '#' + task.kpi_no].some(value => String(value || '').toLowerCase().includes(term)));
+  panel.innerHTML = '<h2>업무 목록 · ' + rows.length + '건</h2>' +
+    (rows.length ? '<div class="scroll"><table class="tasks ' + (db.dense ? 'tight' : '') +
+      '"><thead><tr><th>업무명</th><th>업무 영역</th><th>KPI</th></tr></thead><tbody>' +
+      rows.map(task => '<tr><td>' + B(esc(task.title), 'openWorkspaceTask(' + Number(task.id) + ')', 'name') +
+        '</td><td>' + esc(task.area || '—') + '</td><td>' + esc(task.kpi_no ? '#' + task.kpi_no : '일반 업무') +
+        '</td></tr>').join('') + '</tbody></table></div>' :
+      empty(term ? '검색 조건에 맞는 업무가 없어요.' : 'SQLite에 등록된 업무가 없어요.'));
+}
+
+function openWorkspaceTask(id) {
+  const task = workspaceTasks.find(row => row.id === id);
+  if (!task) return;
+  const context = [task.area, task.kpi_no && '#' + task.kpi_no + ' · ' + task.kpi_title].filter(Boolean).join(' / ');
+  return openKpiTaskRecords(task.id, task.title, context);
+}
+
 function taskList(a){return !a.length?empty('해당 업무가 없어요.'):db.cards?'<div class="cards">'+a.map(t=>`<div class="panel"><div class="between">${B(tile(t)+esc(name(t)),'focusTask('+t+')','name')}${star(t)}</div>${status(t)}<p class="sp">${esc(latest(t)?.result||'아직 결과 없음')}</p><div class="box">다음　${esc(T[t].next||'미정')}</div>${B('기록하기','add('+t+',today)','link sp')}</div>`).join('')+'</div>':`<div class="scroll"><table class="tasks ${db.dense?'tight':''}"><thead><tr><th></th><th>업무명</th><th>상태</th><th class="optional">다음 계획</th><th class="hide">최근 기록</th><th></th></tr></thead><tbody>${a.map(t=>`<tr class="${focusId===t?'selected':''}" onclick="if(!event.target.closest('button'))focusTask(${t})"><td>${star(t)}</td><td>${B(tile(t)+esc(name(t)),'focusTask('+t+')','name')}</td><td>${status(t)}</td><td class="optional next" title="${esc(T[t].next)}">${esc(T[t].next||'—')}</td><td class="hide muted nowrap">${latest(t)?md(latest(t).d):'—'}</td><td>${I('edit','add('+t+',today)','기록하기')}</td></tr>`).join('')}</tbody></table></div>`}
 function focusTask(t){focusId=t;tab=0;render();if(t>=0&&innerWidth<=900)$('#detail').scrollIntoView({block:'center'})}
 function detail(){let t=focusId,x=T[t],a=L.filter(o=>o.t===t)
@@ -136,13 +191,16 @@ async function loadKpis() {
   }
 }
 
-async function openKpiTaskRecords(taskId, title) {
-  modal(esc(title), '<section id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>');
+async function openKpiTaskRecords(taskId, title, context = '') {
+  modal(esc(title), (context ? '<p class="muted">' + esc(context) + '</p>' : '') +
+    '<section class="top" id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>');
   const panel = $('#taskRecords');
   await loadApproved();
+  const records = approvedRows.filter(row => row.task_id === taskId);
   panel.innerHTML = approvedStatus ? empty(approvedStatus) :
-    approvedRows.filter(row => row.task_id === taskId).map(approvedEntry).join('') ||
-      empty('아직 저장한 기록이 없어요.');
+    '<h3>Daily 기록 · ' + records.length + '건</h3>' +
+    (records.map(approvedEntry).join('') || empty('아직 저장한 기록이 없어요.'));
+
 }
 
 let dailyTaskGroups = [];
@@ -512,7 +570,7 @@ function syncC(){let c=temp.c;c.a.forEach((v,i)=>{if(!(i<2&&c.mode==i+1||i<4&&c.
 function applyConfig(){let c=temp.c;if(c){syncC();if([...c.a,...c.b].some(v=>!v)||c.mode&&c.a.join('|').toLowerCase()==c.b.join('|').toLowerCase())return $('#err').textContent='모든 조건을 채우고 비교 대상의 차이를 확인하세요.'}
 editing=false;Object.assign(draft(temp.id),temp);save();dlg.close();render()}
 function logRow(o){return `<div class="box"><div class="between">${B(esc(name(o.t)),"showLog('"+o.id+"')",'name')}<small>${o.d} · ${esc(o.who)} · ${types[o.type]}</small></div><p>${esc(o.what)}</p><p class="muted">${esc(o.result)}</p>${o.c?tag(conditionText(o.c),'c2'):''}</div>`}
-function showLog(id){let o=L.find(x=>x.id==id);modal(esc(name(o.t)),`<p class="muted">${o.d} · 작성자 ${esc(o.who)} · 참여자 ${esc(o.members)}</p>`+['수행 내용','결과','다음 계획','분석 조건','방법','메모','근거 자료'].map((n,i)=>'<div class="box"><small>'+n+'</small><p class="note">'+esc([o.what,o.result,o.next,conditionText(o.c),o.method,o.memo,o.url][i]||'—')+'</p></div>').join(''),B('전체 이력','go(3);focusTask('+o.t+');tab=1;render()','btn')+B(o.c?'조건 복사 후 기록':'이어서 기록',"add("+o.t+",today,clone(L.find(o=>o.id=='"+id+"').c))",'pri'))}
+function showLog(id){let o=L.find(x=>x.id==id);modal(esc(name(o.t)),`<p class="muted">${o.d} · 작성자 ${esc(o.who)} · 참여자 ${esc(o.members)}</p>`+['수행 내용','결과','다음 계획','분석 조건','방법','메모','근거 자료'].map((n,i)=>'<div class="box"><small>'+n+'</small><p class="note">'+esc([o.what,o.result,o.next,conditionText(o.c),o.method,o.memo,o.url][i]||'—')+'</p></div>').join(''),B('전체 이력','go(3,true);focusTask('+o.t+');tab=1;render()','btn')+B(o.c?'조건 복사 후 기록':'이어서 기록',"add("+o.t+",today,clone(L.find(o=>o.id=='"+id+"').c))",'pri'))}
 
 const defaults=clone(search)
 function explore(){let s=search
@@ -553,7 +611,7 @@ function review() {
 }
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
 function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '데모 기준일은 2026년 12월 21일입니다. 초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
-function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,workspace,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
+function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,allTasks,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
 document.addEventListener('keydown',e=>{if(dlg.open||e.isComposing)return;if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();go(4)}
 if(e.target.closest('.entry')&&e.key==='Enter'&&!e.shiftKey&&e.target.matches('textarea')){e.preventDefault();if(e.ctrlKey||e.metaKey)confirmShare(e.target.closest('tr').id.slice(1));else e.target.blur()}})
 window.addEventListener('resize',()=>document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100))
