@@ -52,12 +52,13 @@ const T=db.tasks,L=db.logs,latest=t=>L.find(x=>x.t==t),draft=id=>db.drafts.find(
 function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{local=false}}
 function msg(s){let el=$('#toast');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3000)}
 function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil').hidden}
+const connectedWorkspace = location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname.endsWith('/workspace');
 function go(p){
-  if (p === 7 && location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname.endsWith('/workspace')) {
+  if (p === 7 && connectedWorkspace) {
     location.assign('./?from=workspace');
     return;
   }
-  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus()}
+  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && (p===1 || p===4)) loadApproved();}
 const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
@@ -134,9 +135,82 @@ function add(t,d,c=null){let o=blank(t,d);o.c=c;db.drafts.unshift(o);save();resu
 function update(id,k,v,refresh=false){let o=draft(id);if(k=='t'&&o.c&&o.t!=v){o.c=null;msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')}o[k]=v;save();if(refresh)render()}
 function changeDate(d){if(!d)return;date=d;render()}
 function check(s,id,b){if(b)s.add(id);else s.delete(id)}
+let approvedRows = [];
+let approvedStatus = '승인 기록을 불러오는 중…';
+let approvedRequest = 0;
+
+async function loadApproved() {
+  const request = ++approvedRequest;
+  try {
+    const response = await fetch('daily', {cache: 'no-store'});
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    if (request !== approvedRequest) return;
+    approvedRows = rows.map(row => ({...row, conditions: JSON.parse(row.conditions || '{}')}));
+    approvedStatus = '';
+  } catch {
+    if (request !== approvedRequest) return;
+    approvedRows = [];
+    approvedStatus = '승인 기록을 불러오지 못했어요.';
+  }
+  displayApproved();
+}
+
+function matchesApproved(row) {
+  const s = search;
+  if ((s.start && row.work_date < s.start) || (s.end && row.work_date > s.end)) return false;
+  // Imported activities have no recorded comparison mode.
+  if (s.mode >= 0) return false;
+  const dimensions = [['unit','호기'], ['recipe','Recipe'], ['step','Step'], ['sensor','Sensor']];
+  for (const [input, field] of dimensions) {
+    const values = String(row.conditions[field] || '').toLowerCase().split(',').map(value => value.trim());
+    if (s[input] && !s[input].toLowerCase().split(',').every(term => values.includes(term.trim()))) return false;
+  }
+  const conditions = Object.entries(row.conditions).map(pair => pair.join(' ')).join(' ');
+  const result = [row.observation, row.result].join(' ');
+  const text = s.scope === 1 ? conditions : s.scope === 2 ? result :
+    [row.task, row.body, result, conditions, row.next_action, row.area, row.author, row.owners,
+      row.sheet, row.cell, row.kpi_no && '#' + row.kpi_no, row.related_kpis].join(' ');
+  return (s.scope !== 1 || !!conditions) &&
+    s.q.toLowerCase().trim().split(/\s+/).every(term => text.toLowerCase().includes(term));
+}
+
+function approvedPanel() {
+  return connectedWorkspace ? '<section id="approvedPanel" class="panel top" aria-label="이관 승인 기록"></section>' : '';
+}
+
+function displayApproved() {
+  const panel = $('#approvedPanel');
+  if (!panel) return;
+  const rows = approvedRows.filter(row => page === 1 ? row.work_date === date : matchesApproved(row));
+  const latestDate = approvedRows[0]?.work_date;
+  const jump = page === 1 && latestDate && latestDate !== date ?
+    B('최근 승인 업무일 · ' + esc(latestDate), 'changeDate(approvedRows[0].work_date)', 'link') : '';
+  const entries = rows.map(row =>
+    '<div class="box">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
+    '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, row.sheet + '!' + row.cell].filter(Boolean).join(' · ')) +
+    '</small><p class="note">' + esc(row.body) + '</p></div>'
+  ).join('');
+  panel.innerHTML = '<div class="between"><h2>이관 승인 기록' +
+    (approvedStatus ? '' : ' · ' + rows.length + '건') + '</h2><div>' + jump +
+    B('새로고침', 'loadApproved()', 'link') + '</div></div>' +
+    (approvedStatus ? empty(approvedStatus) : entries || empty('해당하는 승인 기록이 없어요.'));
+}
+
+function openApproved(id) {
+  const row = approvedRows.find(record => record.activity_id === id);
+  if (!row) return;
+  const fields = [['업무일',row.work_date],['KPI',row.kpi_no],['수행 내용',row.body],
+    ['관찰',row.observation],['결과',row.result],['다음 계획',row.next_action],
+    ['분석 조건',Object.entries(row.conditions).map(pair => pair.join(' · ')).join('\n')],
+    ['원작성자',row.author],['담당자',row.owners],['검토자',row.reviewer],['원본 위치',row.sheet+'!'+row.cell]];
+  modal(esc(row.task), fields.filter(([,v]) => v).map(([label,v]) =>
+    '<div class="box"><small>'+label+'</small><p class="note">'+esc(v)+'</p></div>').join(''));
+}
+
 function daily(){let start=day(date,-((new Date(date).getUTCDay()+6)%7)),a=db.drafts.filter(o=>o.d===date),ls=L.filter(o=>o.d===date)
 return title('Daily','개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+'<small>'+L.filter(o=>o.d===d).length+'건</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
-<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B('선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
+${approvedPanel()}<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B('선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
 function entry(o){let id=o.id,action=k=>"update('"+id+"','"+k+"',",labels=[['수행 내용','관찰 결과'],['검증 내용','검증 결과'],['요청 데이터','확보 현황'],['논의 내용','결정 사항'],['공유 내용','피드백'],['조치 내용','조치 결과'],['업무 내용','특이 사항']][o.type]
 return `<tr id="r${id}"><td><input type="checkbox" aria-label="공유 대상 선택" ${chosen.has(id)?'checked':''} onchange="check(chosen,'${id}',this.checked);render()"></td><td><select aria-label="업무" onchange="${action('t')}+this.value,true)"><option value="-1">업무 선택</option>${opts(T.map(x=>x.n),o.t)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types,o.type)}</select></td>${['what','result'].map((k,i)=>`<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}<td><select aria-label="계획 처리" onchange="${action('rule')}+this.value,true)">${opts(plan,o.rule)}</select>${o.rule===1?`<textarea aria-label="새 계획" oninput="${action('next')}this.value)">${esc(o.next)}</textarea>`:'<small>'+esc(T[o.t]?.next||'등록된 계획 없음')+'</small>'}</td><td>${B(o.c?'조건 적용':'상세 설정',"configure('"+id+"')",o.c?'on':'btn')}${B('삭제',"discard('"+id+"')",'muted')}</td></tr>`}
 function discard(id){modal('초안을 삭제할까요?',empty('이 행만 삭제됩니다.'),B('취소','dlg.close()','btn')+B('삭제',"db.drafts=db.drafts.filter(o=>o.id!='"+id+"');dlg.close();save();render()",'pri'))}
@@ -163,13 +237,13 @@ function showLog(id){let o=L.find(x=>x.id==id);modal(esc(name(o.t)),`<p class="m
 
 const defaults=clone(search)
 function explore(){let s=search
-return title('분석 탐색','실제 적용 조건과 관찰 결과를 나눠서 검색할 수 있어요.',B('검색 저장','saveQuery()','btn')+B(ic('compare')+'비교 <span id="cnt">'+pick.size+'</span>','compare()','pri'))+`<div class="panel top"><div class="row">${seg(['전체','적용 조건','결과'],s.scope,'search.scope=@;render()')}<input style="flex:1;min-width:180px" id="query" value="${esc(s.q)}" placeholder="RF Power, Step 15, #41" oninput="search.q=this.value;results()">${B('초기화','search=clone(defaults);pick.clear();render()','btn')}</div><div class="row sp"><select aria-label="비교 유형" onchange="search.mode=+this.value;results()"><option value="-1">모든 분석 유형</option>${opts(modes,s.mode)}</select>${['unit','recipe','step','sensor','start','end'].map((k,i)=>`<input aria-label="${k}" style="flex:1;min-width:95px" type="${i>3?'date':'text'}" value="${esc(s[k])}" placeholder="${['호기 E1, E2','Recipe','Step','Sensor'][i]}" oninput="search.${k}=this.value;results()">`).join('')}</div><div class="row sp"><small>추천 검색</small>${['RF Power','Pressure','Step 15'].map(n=>B(n,"search.q='"+n+"';render()",'tag')).join('')}${B('선택 해제','pick.clear();results()','link')}</div></div><div class="between tools"><h2 id="found"></h2>${seg(['활동별','업무별'],+groups,'groups=!!@;render()')}</div><div id="matches"></div>`}
+return title('분석 탐색','실제 적용 조건과 관찰 결과를 나눠서 검색할 수 있어요.',B('검색 저장','saveQuery()','btn')+B(ic('compare')+'비교 <span id="cnt">'+pick.size+'</span>','compare()','pri'))+`<div class="panel top"><div class="row">${seg(['전체','적용 조건','결과'],s.scope,'search.scope=@;render()')}<input style="flex:1;min-width:180px" id="query" value="${esc(s.q)}" placeholder="RF Power, Step 15, #41" oninput="search.q=this.value;results()">${B('초기화','search=clone(defaults);pick.clear();render()','btn')}</div><div class="row sp"><select aria-label="비교 유형" onchange="search.mode=+this.value;results()"><option value="-1">모든 분석 유형</option>${opts(modes,s.mode)}</select>${['unit','recipe','step','sensor','start','end'].map((k,i)=>`<input aria-label="${k}" style="flex:1;min-width:95px" type="${i>3?'date':'text'}" value="${esc(s[k])}" placeholder="${['호기 E1, E2','Recipe','Step','Sensor'][i]}" oninput="search.${k}=this.value;results()">`).join('')}</div><div class="row sp"><small>추천 검색</small>${['RF Power','Pressure','Step 15'].map(n=>B(n,"search.q='"+n+"';render()",'tag')).join('')}${B('선택 해제','pick.clear();results()','link')}</div></div>${approvedPanel()}<div class="between tools"><h2 id="found"></h2>${seg(['활동별','업무별'],+groups,'groups=!!@;render()')}</div><div id="matches"></div>`}
 function matches(o){let s=search,c=o.c,low=v=>v.trim().toLowerCase()
 if(s.start&&o.d<s.start||s.end&&o.d>s.end||s.mode>=0&&c?.mode!=s.mode||s.scope===1&&!c)return false
 if(![s.unit,s.recipe,'',s.step,s.sensor].every((x,i)=>!x||c&&x.split(',').every(y=>[low(c.a[i]),...(c.mode?[low(c.b[i])]:[])].includes(low(y)))))return false
 let r=o.result+' '+o.memo,cond=c?conditionText(c):'',txt=s.scope===1?cond:s.scope===2?r:[name(o.t),kpis[T[o.t].k],o.what,r,o.method,o.who,cond].join(' ')
 return low(s.q).split(/\s+/).every(y=>low(txt).includes(y))}
-function results(){let a=L.filter(matches);$('#cnt').textContent=pick.size;$('#found').textContent='일치 활동 '+a.length+'건'
+function results(){displayApproved();let a=L.filter(matches);$('#cnt').textContent=pick.size;$('#found').textContent=(connectedWorkspace?'데모 활동 ':'일치 활동 ')+a.length+'건'
 let item=o=>`<div class="flex"><input type="checkbox" aria-label="비교 선택" ${pick.has(o.id)?'checked':''} onchange="check(pick,'${o.id}',this.checked);document.querySelector('#cnt').textContent=pick.size"><section style="flex:1">${logRow(o)}</section>${I('right',"showLog('"+o.id+"')",'기록 보기')}</div>`
 $('#matches').innerHTML='<div class="panel">'+(!a.length?empty('조건에 맞는 기록이 없어요. 호기와 센서 필터는 정확한 값으로 입력해 주세요.'):groups?[...new Set(a.map(x=>x.t))].map(t=>'<details open class="sp"><summary>'+esc(name(t))+' · '+a.filter(o=>o.t==t).length+'건</summary>'+a.filter(o=>o.t==t).map(item).join('')+'</details>').join(''):a.map(item).join(''))+'</div>'}
 function saveQuery(){modal('검색 저장','<label class="top">검색 이름<input id="qn" value="'+esc(search.q)+'"></label>',B('즐겨찾기에 저장','keepQuery()','pri'))}
@@ -200,7 +274,7 @@ function review() {
 }
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
 function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty('데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장되며 사내 서버와 동기화되지 않아요. 실제 업무 자료 대신 예시를 사용하세요.')+'</div>'}
-function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,workspace,explore,workspace,drafts,review,settings][page]();if(page===4)results()}
+function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,workspace,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
 document.addEventListener('keydown',e=>{if(dlg.open||e.isComposing)return;if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();go(4)}
 if(e.target.closest('.entry')&&e.key==='Enter'&&!e.shiftKey&&e.target.matches('textarea')){e.preventDefault();if(e.ctrlKey||e.metaKey)confirmShare(e.target.closest('tr').id.slice(1));else e.target.blur()}})
 window.addEventListener('resize',()=>document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100))
