@@ -1,4 +1,5 @@
 import sqlite3, hashlib, json, re
+from datetime import date
 
 from people import combine, names
 from extract import numbers, weekday_mismatch, extract_book, key, day, compare, clean
@@ -17,6 +18,9 @@ def connect(path):
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.executescript("""
+    CREATE TABLE IF NOT EXISTS workspace_record(
+        id INTEGER PRIMARY KEY, draft_id TEXT NOT NULL UNIQUE, work_date TEXT NOT NULL, payload TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS batch(id INTEGER PRIMARY KEY, digest TEXT UNIQUE, filename TEXT, daily BLOB, ledger BLOB, registry TEXT, mapping TEXT, warnings TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS fragment(id INTEGER PRIMARY KEY,batch_id INTEGER REFERENCES batch, sheet TEXT,cell TEXT,part INTEGER,payload TEXT,decision TEXT DEFAULT '대기', UNIQUE(batch_id,sheet,cell,part));
     CREATE TABLE IF NOT EXISTS kpi(no TEXT PRIMARY KEY,area TEXT,title TEXT,source TEXT);
@@ -47,6 +51,53 @@ def connect(path):
     FROM daily_linked d JOIN revision r ON r.activity_id=d.activity_id AND r.version=d.version;
     """)
     return db
+
+
+def save_workspace_records(db, rows):
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("저장할 기록을 선택하세요.")
+    prepared = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("기록 형식을 확인하세요.")
+        draft_id = row.get("draft_id", "")
+        if not isinstance(draft_id, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", draft_id):
+            raise ValueError("초안 번호를 확인하세요.")
+        work_date = row.get("work_date")
+        if not isinstance(work_date, str) or date.fromisoformat(work_date).isoformat() != work_date:
+            raise ValueError("업무일을 확인하세요.")
+        fields = ("task", "body", "result", "next_action", "author", "owners", "method", "memo", "url", "kind")
+        record = {key: row.get(key, "") for key in fields}
+        if any(not isinstance(value, str) for value in record.values()) or any(
+            not record[key].strip() for key in ("task", "body")
+        ):
+            raise ValueError("업무와 수행 내용을 확인하세요.")
+        conditions = row.get("conditions", {})
+        if not isinstance(conditions, dict) or any(not isinstance(value, str) for value in conditions.values()):
+            raise ValueError("분석 조건을 확인하세요.")
+        record["conditions"] = conditions
+        record["mode"] = row.get("mode")
+        if record["mode"] not in (None, 0, 1, 2, 3):
+            raise ValueError("분석 유형을 확인하세요.")
+        prepared.append((draft_id, work_date, dump(record)))
+    with db:
+        db.executemany(
+            "INSERT INTO workspace_record(draft_id,work_date,payload) VALUES(?,?,?) "
+            "ON CONFLICT(draft_id) DO NOTHING", prepared
+        )
+    return {"saved": len(prepared)}
+
+
+def workspace_history(db):
+    imported = [
+        dict(row, origin="이관", conditions=json.loads(row["conditions"]))
+        for row in db.execute("SELECT * FROM daily_people ORDER BY activity_id DESC")
+    ]
+    native = [
+        dict(json.loads(row["payload"]), origin="Daily", activity_id=-row["id"], work_date=row["work_date"])
+        for row in db.execute("SELECT id,work_date,payload FROM workspace_record ORDER BY id DESC")
+    ]
+    return sorted(native + imported, key=lambda row: row["work_date"], reverse=True)
 
 
 def upload(db, name, blob, master=b"", cfg=None):

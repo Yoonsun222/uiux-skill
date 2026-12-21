@@ -20,7 +20,7 @@ python -m venv src/dailyImporter/.venv
 src/dailyImporter/.venv/Scripts/python.exe -m pip install -r src/dailyImporter/requirements.txt
 ```
 
-프로젝트 루트의 `DeepFlow.cmd`를 실행한 뒤 브라우저에서 **자료 가져오기**를 선택합니다. Daily Excel과 선택 사항인 KPI 원장을 올리고 **후보 추출**을 누릅니다. 후보의 원문과 업무일을 확인하고 검토자 이름을 입력한 뒤 **신규 승인**을 누르면 **저장된 DB**에서 확인할 수 있습니다. 기본 DB 파일은 `src/dailyImporter/deepflow.sqlite3`입니다. 서버 창을 닫았다가 다시 실행해도 같은 파일을 사용합니다. Daily의 ‘이관 승인 기록’에서 선택한 업무일의 승인 내역을 확인합니다. ‘최근 승인 업무일’로 이동하거나 분석 탐색에서 업무명, 수행 내용, 조건으로 검색할 수 있습니다. 브라우저 초안과 데모 활동은 별도로 표시됩니다.
+프로젝트 루트의 `DeepFlow.cmd`를 실행한 뒤 브라우저에서 **자료 가져오기**를 선택합니다. Daily Excel과 선택 사항인 KPI 원장을 올리고 **후보 추출**을 누릅니다. 후보의 원문과 업무일을 확인하고 검토자 이름을 입력한 뒤 **신규 승인**을 누르면 **저장된 DB**에서 확인할 수 있습니다. 기본 DB 파일은 `src/dailyImporter/deepflow.sqlite3`입니다. 서버 창을 닫았다가 다시 실행해도 같은 파일을 사용합니다. Daily의 ‘SQLite 기록’에서 선택한 업무일의 이관 승인 기록과 Daily에서 직접 저장한 기록을 확인합니다. Daily에서 업무와 수행 내용을 채우고 행을 선택한 뒤 **선택한 기록 저장 → 저장 확정**을 누르면 같은 SQLite 파일에 저장됩니다. 분석 탐색에서 업무명, 수행 내용, 결과, 조건으로 검색할 수 있습니다. 확정 전 초안과 데모 활동은 브라우저에 별도로 저장됩니다.
 
 ## Windows에서 시작
 

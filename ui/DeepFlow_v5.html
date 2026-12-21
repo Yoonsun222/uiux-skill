@@ -123,7 +123,7 @@ function kpi() {
   return title('KPI 관리', '장비 A · KPI ' + (kpis.length - 1) + '개', B('업무 추가', 'editTask(-1)', 'pri')) +
     `<div class="layout wide top"><section>${panels}</section>${focusId >= 0 ? detail() : empty('업무를 선택하면 분석 목적과 누적 이력을 볼 수 있어요.')}</div>`;
 }
-function closeModal(){if(editing&&JSON.stringify(temp)!=JSON.stringify(draft(temp.id))&&!confirm('적용하지 않은 상세 설정을 버릴까요?'))return;editing=false;dlg.close()}
+function closeModal(){if(publishing)return;if(editing&&JSON.stringify(temp)!=JSON.stringify(draft(temp.id))&&!confirm('적용하지 않은 상세 설정을 버릴까요?'))return;editing=false;dlg.close()}
 dlg.addEventListener('cancel',e=>{e.preventDefault();closeModal()})
 function modal(n,h,f=''){dlg.innerHTML=`<section><div class="between"><h2>${n}</h2>${I('x','closeModal()','닫기')}</div>${h}<p id="err" role="alert" style="color:#a44524"></p></section>${f?'<footer>'+f+'</footer>':''}`;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 function editTask(t){let x=T[t]||{k:0,s:0};modal(t<0?'새 업무':'업무 수정',`<label class="top">업무명<input id="tn" value="${esc(x.n)}"></label><div class="form sp"><label>KPI<select id="tk">${opts(kpis,x.k)}</select></label><label>상태<select id="ts">${opts(states,x.s)}</select></label></div>`+['분석 목적','핵심 발견','현재 가설','다음 계획'].map((n,i)=>`<label class="sp">${n}<textarea id="tx${i}">${esc(x[['goal','find','hyp','next'][i]])}</textarea></label>`).join(''),B('저장','storeTask('+t+')','pri'))}
@@ -136,22 +136,22 @@ function update(id,k,v,refresh=false){let o=draft(id);if(k=='t'&&o.c&&o.t!=v){o.
 function changeDate(d){if(!d)return;date=d;render()}
 function check(s,id,b){if(b)s.add(id);else s.delete(id)}
 let approvedRows = [];
-let approvedStatus = '승인 기록을 불러오는 중…';
+let approvedStatus = 'SQLite 기록을 불러오는 중…';
 let approvedRequest = 0;
 
 async function loadApproved() {
   const request = ++approvedRequest;
   try {
-    const response = await fetch('daily', {cache: 'no-store'});
+    const response = await fetch('workspace-history', {cache: 'no-store'});
     if (!response.ok) throw new Error();
     const rows = await response.json();
     if (request !== approvedRequest) return;
-    approvedRows = rows.map(row => ({...row, conditions: JSON.parse(row.conditions || '{}')}));
+    approvedRows = rows;
     approvedStatus = '';
   } catch {
     if (request !== approvedRequest) return;
     approvedRows = [];
-    approvedStatus = '승인 기록을 불러오지 못했어요.';
+    approvedStatus = 'SQLite 기록을 불러오지 못했어요.';
   }
   displayApproved();
 }
@@ -159,24 +159,23 @@ async function loadApproved() {
 function matchesApproved(row) {
   const s = search;
   if ((s.start && row.work_date < s.start) || (s.end && row.work_date > s.end)) return false;
-  // Imported activities have no recorded comparison mode.
-  if (s.mode >= 0) return false;
+  if (s.mode >= 0 && s.mode !== row.mode) return false;
   const dimensions = [['unit','호기'], ['recipe','Recipe'], ['step','Step'], ['sensor','Sensor']];
   for (const [input, field] of dimensions) {
-    const values = String(row.conditions[field] || '').toLowerCase().split(',').map(value => value.trim());
+    const values = String(row.conditions[field] || '').toLowerCase().split(/[,/]/).map(value => value.trim());
     if (s[input] && !s[input].toLowerCase().split(',').every(term => values.includes(term.trim()))) return false;
   }
   const conditions = Object.entries(row.conditions).map(pair => pair.join(' ')).join(' ');
   const result = [row.observation, row.result].join(' ');
   const text = s.scope === 1 ? conditions : s.scope === 2 ? result :
     [row.task, row.body, result, conditions, row.next_action, row.area, row.author, row.owners,
-      row.sheet, row.cell, row.kpi_no && '#' + row.kpi_no, row.related_kpis].join(' ');
+      row.sheet, row.cell, row.method, row.memo, row.kind, row.kpi_no && '#' + row.kpi_no, row.related_kpis].join(' ');
   return (s.scope !== 1 || !!conditions) &&
     s.q.toLowerCase().trim().split(/\s+/).every(term => text.toLowerCase().includes(term));
 }
 
 function approvedPanel() {
-  return connectedWorkspace ? '<section id="approvedPanel" class="panel top" aria-label="이관 승인 기록"></section>' : '';
+  return connectedWorkspace ? '<section id="approvedPanel" class="panel top" aria-label="SQLite 기록"></section>' : '';
 }
 
 function displayApproved() {
@@ -185,16 +184,20 @@ function displayApproved() {
   const rows = approvedRows.filter(row => page === 1 ? row.work_date === date : matchesApproved(row));
   const latestDate = approvedRows[0]?.work_date;
   const jump = page === 1 && latestDate && latestDate !== date ?
-    B('최근 승인 업무일 · ' + esc(latestDate), 'changeDate(approvedRows[0].work_date)', 'link') : '';
+    B('최근 저장 업무일 · ' + esc(latestDate), 'changeDate(approvedRows[0].work_date)', 'link') : '';
   const entries = rows.map(row =>
     '<div class="box">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
-    '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, row.sheet + '!' + row.cell].filter(Boolean).join(' · ')) +
+    '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, recordSource(row)].filter(Boolean).join(' · ')) +
     '</small><p class="note">' + esc(row.body) + '</p></div>'
   ).join('');
-  panel.innerHTML = '<div class="between"><h2>이관 승인 기록' +
+  panel.innerHTML = '<div class="between"><h2>SQLite 기록' +
     (approvedStatus ? '' : ' · ' + rows.length + '건') + '</h2><div>' + jump +
     B('새로고침', 'loadApproved()', 'link') + '</div></div>' +
-    (approvedStatus ? empty(approvedStatus) : entries || empty('해당하는 승인 기록이 없어요.'));
+    (approvedStatus ? empty(approvedStatus) : entries || empty('해당하는 저장 기록이 없어요.'));
+}
+
+function recordSource(row) {
+  return row.origin === 'Daily' ? 'Daily 작성' : row.sheet + '!' + row.cell;
 }
 
 function openApproved(id) {
@@ -203,14 +206,14 @@ function openApproved(id) {
   const fields = [['업무일',row.work_date],['KPI',row.kpi_no],['수행 내용',row.body],
     ['관찰',row.observation],['결과',row.result],['다음 계획',row.next_action],
     ['분석 조건',Object.entries(row.conditions).map(pair => pair.join(' · ')).join('\n')],
-    ['원작성자',row.author],['담당자',row.owners],['검토자',row.reviewer],['원본 위치',row.sheet+'!'+row.cell]];
+    ['원작성자',row.author],['담당자',row.owners],['검토자',row.reviewer],['활동 유형',row.kind],['방법',row.method],['메모',row.memo],['근거 자료',row.url],['출처',recordSource(row)]];
   modal(esc(row.task), fields.filter(([,v]) => v).map(([label,v]) =>
     '<div class="box"><small>'+label+'</small><p class="note">'+esc(v)+'</p></div>').join(''));
 }
 
 function daily(){let start=day(date,-((new Date(date).getUTCDay()+6)%7)),a=db.drafts.filter(o=>o.d===date),ls=L.filter(o=>o.d===date)
-return title('Daily','개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+'<small>'+L.filter(o=>o.d===d).length+'건</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
-${approvedPanel()}<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B('선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
+return title('Daily',connectedWorkspace ? '개인 초안은 이 브라우저에 저장돼요. SQLite에 저장할 행을 선택하세요.' : '개인 초안은 자동 저장돼요. 공유할 행만 선택하세요.',B('새 업무','editTask(-1)','btn')+B(ic('plus')+'기록 추가','add(-1,date)','pri'))+`<div class="row top">${I('left',"changeDate(day(date,-7))",'지난주','btn')}<input type="date" value="${date}" onchange="changeDate(this.value)">${I('right',"changeDate(day(date,7))",'다음 주','btn')}${B('오늘','changeDate(today)','btn')}</div><div class="week">${Array.from({length:7},(_,i)=>{let d=day(start,i);return B(weekday(d)+' '+d.slice(8)+'<small>'+L.filter(o=>o.d===d).length+'건</small>',"changeDate('"+d+"')",d==date?'on':'')}).join('')}</div>
+${approvedPanel()}<div class="between tools"><h2>개인 초안 <span class="num">${a.length}</span></h2><small>Tab 이동　·　Shift + Enter 줄바꿈　·　Ctrl + Enter 현재 행 공유</small></div><div class="scroll sheetwrap"><table class="entry"><thead><tr><th><input type="checkbox" aria-label="전체 선택" onchange="selectAll(this.checked)" ${a.length&&a.every(o=>chosen.has(o.id))?'checked':''}></th><th>업무 / 유형</th><th>수행 내용 *</th><th>관찰 결과</th><th>다음 계획</th><th>상세</th></tr></thead><tbody>${a.map(entry).join('')}</tbody></table>${B(ic('plus')+'행 추가','add(-1,date)','link pad')}</div><footer><small id="counter">${a.filter(o=>chosen.has(o.id)).length}건 선택 · ${local?'브라우저에 저장':'이 창에서만 유지'}</small>${B(connectedWorkspace ? '선택한 기록 저장' : '선택한 기록 공유 (데모)','confirmShare()','pri')}</footer><div class="panel top"><h2 id="sharedRecords" tabindex="-1">공유된 기록 · ${ls.length}건</h2>${ls.map(logRow).join('')||empty('아직 공유한 기록이 없어요.')}</div>`}
 function entry(o){let id=o.id,action=k=>"update('"+id+"','"+k+"',",labels=[['수행 내용','관찰 결과'],['검증 내용','검증 결과'],['요청 데이터','확보 현황'],['논의 내용','결정 사항'],['공유 내용','피드백'],['조치 내용','조치 결과'],['업무 내용','특이 사항']][o.type]
 return `<tr id="r${id}"><td><input type="checkbox" aria-label="공유 대상 선택" ${chosen.has(id)?'checked':''} onchange="check(chosen,'${id}',this.checked);render()"></td><td><select aria-label="업무" onchange="${action('t')}+this.value,true)"><option value="-1">업무 선택</option>${opts(T.map(x=>x.n),o.t)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types,o.type)}</select></td>${['what','result'].map((k,i)=>`<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}<td><select aria-label="계획 처리" onchange="${action('rule')}+this.value,true)">${opts(plan,o.rule)}</select>${o.rule===1?`<textarea aria-label="새 계획" oninput="${action('next')}this.value)">${esc(o.next)}</textarea>`:'<small>'+esc(T[o.t]?.next||'등록된 계획 없음')+'</small>'}</td><td>${B(o.c?'조건 적용':'상세 설정',"configure('"+id+"')",o.c?'on':'btn')}${B('삭제',"discard('"+id+"')",'muted')}</td></tr>`}
 function discard(id){modal('초안을 삭제할까요?',empty('이 행만 삭제됩니다.'),B('취소','dlg.close()','btn')+B('삭제',"db.drafts=db.drafts.filter(o=>o.id!='"+id+"');dlg.close();save();render()",'pri'))}
@@ -221,8 +224,57 @@ if(!batch.length)return msg('공유할 행을 선택해 주세요.')
 if(batch.some(o=>o.t<0||!o.what.trim()||o.rule===1&&!o.next.trim()))return msg('선택한 행의 업무, 수행 내용, 변경할 계획을 확인하세요.')
 let a=batch.filter(o=>o.rule)
 if(new Set(a.map(o=>o.t)).size<a.length)return msg('한 업무의 계획 변경은 한 행에서만 지정하세요.')
-modal(batch.length+'건을 팀 기록으로 저장할까요?',empty('로컬 데모이며 실제로 전송되지 않아요. 계획 변경은 현재 업무에도 반영됩니다.')+batch.map(o=>`<div class="box"><b>${esc(name(o.t))}</b><p>${esc(o.what)}</p><p>${esc(o.c?conditionText(o.c):'분석 조건 없음')} · ${plan[o.rule]} ${o.rule===1?esc(o.next):''}</p></div>`).join(''),B('돌아가기','dlg.close()','btn')+B('공유 확정','publish()','pri'))}
-function publish(){for(let o of batch){let t=T[o.t];if(o.rule)t.next=o.rule===1?o.next:'';o.next=t.next;t.changes.unshift(o.d+' · 분석자 A · 기록 추가 · '+plan[o.rule]);L.unshift(o);chosen.delete(o.id)}db.drafts=db.drafts.filter(o=>!batch.includes(o));L.sort((a,b)=>b.d.localeCompare(a.d));save();dlg.close();render();msg('Daily에 저장했어요.')}
+modal(batch.length+'건을 저장할까요?',empty(connectedWorkspace ? '선택한 기록을 로컬 SQLite에 저장합니다.' : '이 브라우저의 데모 기록에 저장합니다.')+batch.map(o=>`<div class="box"><b>${esc(name(o.t))}</b><p>${esc(o.what)}</p><p>${esc(o.c?conditionText(o.c):'분석 조건 없음')} · ${plan[o.rule]} ${o.rule===1?esc(o.next):''}</p></div>`).join(''),B('돌아가기','dlg.close()','btn')+B(connectedWorkspace ? '저장 확정' : '공유 확정','publish()','pri'))}
+let publishing = false;
+
+async function publish() {
+  if (publishing) return;
+  const selected = batch.slice();
+  const confirmButton = dlg.querySelector('footer .pri');
+  if (connectedWorkspace) {
+    const plans = new Map(selected.filter(row => row.rule).map(row =>
+      [row.t, row.rule === 1 ? row.next : '']
+    ));
+    const records = selected.map(row => ({
+      draft_id: row.id, work_date: row.d, task: name(row.t), body: row.what,
+      result: row.result, next_action: plans.get(row.t) ?? T[row.t].next ?? '',
+      author: row.who, owners: row.members, kind: types[row.type],
+      method: row.method, memo: row.memo, url: row.url, mode: row.c?.mode,
+      conditions: row.c ? Object.fromEntries(fields.map((field, i) => [field, value(row.c, i)])) : {}
+    }));
+    publishing = true;
+    confirmButton.disabled = true;
+    try {
+      const response = await fetch('workspace-records', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(records)
+      });
+      if (!response.ok) throw new Error();
+    } catch {
+      $('#err').textContent = 'SQLite에 저장하지 못했어요. 연결을 확인하고 다시 시도하세요.';
+      return;
+    } finally {
+      publishing = false;
+      confirmButton.disabled = false;
+    }
+  }
+  for (const row of selected) {
+    const task = T[row.t];
+    if (row.rule) task.next = row.rule === 1 ? row.next : '';
+    task.changes.unshift(row.d + ' · 분석자 A · 기록 추가 · ' + plan[row.rule]);
+    if (!connectedWorkspace) {
+      row.next = task.next;
+      L.unshift(row);
+    }
+    chosen.delete(row.id);
+  }
+  db.drafts = db.drafts.filter(row => !selected.includes(row));
+  L.sort((a,b) => b.d.localeCompare(a.d));
+  save();
+  dlg.close();
+  render();
+  if (connectedWorkspace) await loadApproved();
+  msg('Daily에 저장했어요.');
+}
 const value=(c,i)=>!c?'—':c.mode&&c.a[i]!=c.b[i]?c.a[i]+' / '+c.b[i]:c.a[i],conditionText=c=>c?[modes[c.mode],value(c,0),value(c,1),value(c,2),'Step '+value(c,3),value(c,4)].join(' · '):'조건 없음'
 let temp,prior,editing=false
 function configure(id){editing=true;temp=clone(draft(id));prior=L.find(o=>o.t===temp.t&&o.d<=temp.d&&o.c);config()}
@@ -273,7 +325,7 @@ function review() {
     '<section class="panel top"><h2>로컬 이관 도구 열기</h2><p class="sp">프로젝트 폴더의 <strong>DeepFlow.cmd</strong>를 실행한 뒤, 열린 홈에서 ‘자료 가져오기’를 선택하세요.</p></section>';
 }
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
-function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty('데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장되며 사내 서버와 동기화되지 않아요. 실제 업무 자료 대신 예시를 사용하세요.')+'</div>'}
+function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '데모 기준일은 2026년 12월 21일입니다. 초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
 function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,workspace,explore,workspace,drafts,review,settings][page]();if(page===4)results();else if(page===1)displayApproved()}
 document.addEventListener('keydown',e=>{if(dlg.open||e.isComposing)return;if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();go(4)}
 if(e.target.closest('.entry')&&e.key==='Enter'&&!e.shiftKey&&e.target.matches('textarea')){e.preventDefault();if(e.ctrlKey||e.metaKey)confirmShare(e.target.closest('tr').id.slice(1));else e.target.blur()}})
