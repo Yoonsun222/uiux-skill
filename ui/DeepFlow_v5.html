@@ -120,8 +120,14 @@ async function loadKpis() {
     if (!response.ok) throw new Error();
     const rows = await response.json();
     panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>' +
-      (rows.map(row => '<article class="box"><h3>#' + esc(row.no) + ' · ' + esc(row.title) +
-        '</h3><p class="muted">' + esc(row.area) + '</p></article>').join('') ||
+      (rows.map(row => {
+        const label = '#' + row.no + ' · ' + row.title;
+        const tasks = row.tasks.map(task => '<li>' + esc(task.title) + '</li>').join('');
+        return '<article class="box" aria-label="' + esc(label) + '"><div class="between"><h3>' + esc(label) +
+          '</h3>' + B('업무 추가', 'openKpiTaskForm(' + JSON.stringify(row.no) + ',' + JSON.stringify(label) + ')', 'btn') +
+          '</div><p class="muted">' + esc(row.area) + '</p>' +
+          (tasks ? '<ul class="sp">' + tasks + '</ul>' : '<p class="muted sp">등록된 업무가 없어요.</p>') + '</article>';
+      }).join('') ||
         empty('등록된 KPI가 없어요.'));
   } catch {
     panel.innerHTML = empty('KPI 목록을 불러오지 못했어요.') + B('다시 불러오기', 'loadKpis()', 'btn sp');
@@ -130,7 +136,7 @@ async function loadKpis() {
 
 function openKpiForm() {
   modal('KPI 추가',
-    '<form id="newKpi" onsubmit="saveKpi(event)">' +
+    '<form id="newKpi" onsubmit="saveKpiEntry(event, false)">' +
       '<label class="top">KPI 번호<input name="no" maxlength="40" required></label>' +
       '<label class="sp">업무 영역<input name="area" maxlength="100" required></label>' +
       '<label class="sp">KPI 제목<input name="title" maxlength="200" required></label>' +
@@ -138,27 +144,36 @@ function openKpiForm() {
     B('취소', 'closeModal()', 'btn') + '<button type="submit" form="newKpi" class="pri">저장</button>');
 }
 
-async function saveKpi(event) {
+function openKpiTaskForm(no, label) {
+  modal('KPI 업무 추가',
+    '<p class="muted">' + esc(label) + '</p><form id="newKpi" onsubmit="saveKpiEntry(event, true)">' +
+    '<input type="hidden" name="kpi_no" value="' + esc(no) + '">' +
+    '<label class="top">업무명<input name="title" maxlength="200" required></label></form>',
+    B('취소', 'closeModal()', 'btn') + '<button type="submit" form="newKpi" class="pri">저장</button>');
+}
+
+async function saveKpiEntry(event, isTask) {
   event.preventDefault();
   if (publishing) return;
   const button = dlg.querySelector('[form="newKpi"]');
   const data = Object.fromEntries(new FormData(event.currentTarget));
+  const label = isTask ? '업무' : 'KPI';
   publishing = true;
   button.disabled = true;
   try {
-    const response = await fetch('kpis', {
+    const response = await fetch(isTask ? 'kpi-tasks' : 'kpis', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
     });
     const saved = await response.json();
     if (!response.ok) {
-      $('#err').textContent = saved.error || 'KPI를 저장하지 못했어요.';
+      $('#err').textContent = saved.error || label + ' 등록에 실패했어요.';
       return;
     }
     dlg.close();
     await loadKpis();
-    msg('KPI를 등록했어요.');
+    msg(label + ' 등록을 완료했어요.');
   } catch {
-    $('#err').textContent = 'KPI를 저장하지 못했어요. 연결을 확인하세요.';
+    $('#err').textContent = label + ' 등록에 실패했어요. 연결을 확인하세요.';
   } finally {
     publishing = false;
     button.disabled = false;

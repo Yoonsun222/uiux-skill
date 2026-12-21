@@ -9,7 +9,7 @@ from urllib.parse import urlparse, parse_qs
 import patterns
 from store import (
     connect, upload, decide, preview, resplit, dump, save_workspace_records,
-    workspace_history, workspace_record_versions, revise_workspace_record, list_kpis, add_kpi,
+    workspace_history, workspace_record_versions, revise_workspace_record, list_kpis, add_kpi, add_kpi_task,
 )
 
 
@@ -126,6 +126,8 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 elif action == "kpis":
                     result = add_kpi(db, json.loads(body))
+                elif action == "kpi-tasks":
+                    result = add_kpi_task(db, json.loads(body))
                 elif action == "workspace-revise":
                     result = revise_workspace_record(db, json.loads(body))
                 elif action == "workspace-records":

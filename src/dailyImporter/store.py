@@ -62,9 +62,37 @@ def connect(path):
 
 
 def list_kpis(db):
-    return [
-        dict(row) for row in db.execute("SELECT no, area, title FROM kpi ORDER BY no")
-    ]
+    kpis = {
+        row["no"]: dict(row, tasks=[])
+        for row in db.execute("SELECT no, area, title FROM kpi ORDER BY no")
+    }
+    for task in db.execute("SELECT id, kpi_no, title FROM task WHERE kpi_no IS NOT NULL ORDER BY id"):
+        if task["kpi_no"] in kpis:
+            kpis[task["kpi_no"]]["tasks"].append(dict(task))
+    return list(kpis.values())
+
+
+def add_kpi_task(db, data):
+    if not isinstance(data, dict):
+        raise ValueError("업무 정보를 확인하세요.")
+    no, title = data.get("kpi_no"), data.get("title")
+    if not isinstance(no, str) or not isinstance(title, str) or not title.strip():
+        raise ValueError("KPI와 업무명을 입력하세요.")
+    title = title.strip()
+    if len(title) > 200:
+        raise ValueError("업무명은 200자까지 입력할 수 있어요.")
+    with db:
+        inserted = db.execute(
+            "INSERT INTO task(area,kpi_no,title) "
+            "SELECT area,no,? FROM kpi WHERE no=? "
+            "ON CONFLICT(area,kpi_no,title) DO NOTHING",
+            (title, no),
+        )
+        if inserted.rowcount != 1:
+            if db.execute("SELECT 1 FROM kpi WHERE no=?", (no,)).fetchone() is None:
+                raise ValueError("연결할 KPI를 찾을 수 없어요.")
+            raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요.")
+    return {"id": inserted.lastrowid, "kpi_no": no, "title": title}
 
 
 def add_kpi(db, data):
