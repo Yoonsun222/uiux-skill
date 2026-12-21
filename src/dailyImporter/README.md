@@ -11,6 +11,17 @@
 - 두 행만 있으면 12월→1월이 연도 전환인지 같은 해의 역순인지 모호할 수 있다. 중간 월 누락, 정렬 뒤섞임, 요일 오류, 1년 이상 공백은 연도를 확정하는 근거로 삼지 않는다. 순서상 모순이 있으면 개별 요일 기준으로만 제안하고 수동 사유를 받는다. 후속 활동 승인 시점에 과거 후보를 자동 재추정하지 않는다.
 - CLI 설정 예시: {"year_range":[2020,2026],"sheets":{"Infra":{"order":"desc"}}}. order는 auto(기본), asc(오래된 순), desc(최신 순)다. 1개 활동의 복수 KPI는 기존 검토 방식을 유지한다.
 
+## DeepFlow 홈에서 Excel 가져오기
+
+처음 사용하는 Windows PC에서는 프로젝트 루트에서 다음 명령으로 실행 환경을 준비합니다.
+
+```powershell
+python -m venv src/dailyImporter/.venv
+src/dailyImporter/.venv/Scripts/python.exe -m pip install -r src/dailyImporter/requirements.txt
+```
+
+프로젝트 루트의 `DeepFlow.cmd`를 실행한 뒤 브라우저에서 **자료 가져오기**를 선택합니다. Daily Excel과 선택 사항인 KPI 원장을 올리고 **후보 추출**을 누릅니다. 후보의 원문과 업무일을 확인하고 검토자 이름을 입력한 뒤 **신규 승인**을 누르면 **저장된 DB**에서 확인할 수 있습니다. 기본 DB 파일은 `src/dailyImporter/deepflow.sqlite3`입니다. 서버 창을 닫았다가 다시 실행해도 같은 파일을 사용합니다. 홈의 Daily와 분석 탐색은 별도의 브라우저 데모 데이터를 표시합니다.
+
 ## Windows에서 시작
 
 압축을 푼 폴더의 COPY_TO_DEEPFLOW.cmd를 실행하면 C:\Users\LEEYS\Downloads\DeepFlow\DailyImporter 아래로 소스 파일만 복사한다. 대상 폴더가 이미 있으면 덮어쓰지 않고 중단한다. 복사 명령을 사용할 수 없으면 DailyImporter 폴더를 직접 옮긴다. 복사는 패키지 설치나 인터넷 연결을 수행하지 않는다. 다른 PC에서 사용한다면 복사하지 않고 해당 폴더에서 실행해도 된다.

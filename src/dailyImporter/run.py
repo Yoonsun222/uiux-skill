@@ -10,6 +10,9 @@ import patterns
 from store import connect, upload, decide, preview, resplit, dump
 
 
+WORKSPACE = Path(__file__).resolve().parents[2] / "ui" / "DeepFlow_v5.html"
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -42,6 +45,8 @@ class Handler(BaseHTTPRequestHandler):
         action = path.path.split("/")[-1]
         try:
             if not post:
+                if action == "workspace" and WORKSPACE.is_file():
+                    return self.reply(WORKSPACE.read_text(encoding="utf8"), "text/html")
                 if not action:
                     return self.reply(
                         Path(__file__)
@@ -125,6 +130,7 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--demo", action="store_true")
     a.add_argument("--db", type=Path)
+    a.add_argument("--workspace", action="store_true", help="DeepFlow 홈에서 시작")
     a.add_argument("--no-browser", action="store_true")
     a.add_argument("--port", type=int, default=0)
     args = a.parse_args()
@@ -141,6 +147,8 @@ if __name__ == "__main__":
     server = HTTPServer(("127.0.0.1", args.port), Handler)
     host = "127.0.0.1:" + str(server.server_port)
     url = "http://" + host + "/" + token + "/"
+    if args.workspace:
+        url += "workspace"
     print("DB:", path.resolve(), "\n", url, "\nCtrl+C 종료", flush=True)
     if not args.no_browser:
         threading.Timer(0.4, webbrowser.open, args=(url,)).start()

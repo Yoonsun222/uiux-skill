@@ -52,7 +52,12 @@ const T=db.tasks,L=db.logs,latest=t=>L.find(x=>x.t==t),draft=id=>db.drafts.find(
 function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{local=false}}
 function msg(s){let el=$('#toast');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3000)}
 function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil').hidden}
-function go(p){dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus()}
+function go(p){
+  if (p === 7 && location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname.endsWith('/workspace')) {
+    location.assign('./?from=workspace');
+    return;
+  }
+  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus()}
 const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
@@ -189,8 +194,10 @@ function drafts() {
     '<label class="draftSearch">초안 검색<input type="search" placeholder="업무명, 내용 또는 날짜" oninput="document.getElementById(&quot;draftRows&quot;).innerHTML=draftRows(this.value)"></label>' +
     '<div class="panel" id="draftRows">' + draftRows() + '</div>';
 }
-function review(){let a=[['장비 A!C8','1/2 (금) RF 검증','2026-01-02 · 직전 기록이 2025년 12월이며 금요일과 일치'],['Infra!B4','서버 점검','KPI 번호 미기재 · 일반 업무'],['장비 A!B20','#41 전압 확인 / #52 압력 점검','KPI 번호 기준 두 활동으로 분리']],x=a[rev]
-return title('자료 가져오기','Daily.xlsx · 샘플 검토 화면 · 실제 DB 반영 없음','')+'<div class="layout wide top"><div class="panel">'+a.map((y,i)=>B(y[0]+'　'+esc(y[1])+'　'+tag(['미검토','확정','보류'][db.review[i]],'c'+[0,2,1][db.review[i]]),'rev='+i+';render()','feed '+(i==rev?'on':''))).join('')+'</div><div class="panel"><h2>'+x[0]+'</h2>'+empty('원문 · '+x[1])+empty('변환 후보 · '+x[2])+'<div class="row top">'+B('보류','db.review[rev]=2;save();render()','btn')+B('확정','db.review[rev]=1;save();render()','pri')+'</div></div></div>'}
+function review() {
+  return title('자료 가져오기', 'Excel 원문을 검토한 뒤 승인한 활동을 SQLite에 저장합니다.', '') +
+    '<section class="panel top"><h2>로컬 이관 도구 열기</h2><p class="sp">프로젝트 폴더의 <strong>DeepFlow.cmd</strong>를 실행한 뒤, 열린 홈에서 ‘자료 가져오기’를 선택하세요.</p></section>';
+}
 function logos(){return '<div class="panel top"><h3>로고 선택</h3><div class="marks">'+marks.map((m,i)=>B('<small>'+String.fromCharCode(65+i)+'</small>'+m+'<strong>DeepFlow</strong>','db.mark='+i+';save();render()',i===(db.mark||0)?'on':'btn')).join('')+'</div></div>'}
 function settings(){return title('설정','브라우저별 화면 설정','')+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty('데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장되며 사내 서버와 동기화되지 않아요. 실제 업무 자료 대신 예시를 사용하세요.')+'</div>'}
 function render(){document.body.dataset.page=page;nav();main.innerHTML=[workspace,daily,kpi,workspace,explore,workspace,drafts,review,settings][page]();if(page===4)results()}
