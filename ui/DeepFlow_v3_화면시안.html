@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=1480">
+<title>DeepFlow v3 화면 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#EEF1F4}
+a{color:#1D5C7A;text-decoration:none}a:hover{color:#164A62;text-decoration:underline}
+.mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+.app{display:flex;min-height:100vh;font-family:'IBM Plex Sans KR',sans-serif;color:#121A24;font-size:13px;background:#EEF1F4}
+.sb{width:216px;flex:0 0 216px;background:#fff;border-right:1px solid #D3D9E1;border-top:3px solid #2B8CB3;display:flex;flex-direction:column;box-sizing:border-box}
+.logo{display:flex;align-items:center;gap:8px;padding:14px 16px 12px;font-size:15px;font-weight:700}
+.nav{display:flex;flex-direction:column;gap:2px;padding:4px 10px}
+.nav a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:4px;color:#2A2E35;font-size:13px}
+.nav a:hover{background:#F2F4F7;text-decoration:none}
+.nav a.on{background:#E8F1F5;color:#121A24;font-weight:600;box-shadow:inset 3px 0 0 #2B8CB3}
+.nav a svg{flex:0 0 auto;color:#536071}.nav a.on svg{color:#1D5C7A}
+.nav .c{margin-left:auto;font-size:12px;color:#536071;font-weight:400}
+.nav .c.warn{min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:#FDE7C2;color:#7A4108;font-weight:600;text-align:center;line-height:18px}
+.navh{padding:14px 20px 4px;font-size:11px;font-weight:600;color:#6B7684}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:52px;flex:0 0 52px;display:flex;align-items:center;gap:12px;padding:0 20px;background:#fff;border-bottom:1px solid #D3D9E1;box-sizing:border-box}
+.area{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px solid #CBD2DB;border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#121A24;cursor:pointer}
+.area span{color:#536071;font-size:12px}
+.gs{flex:1;max-width:520px;display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid #CBD2DB;border-radius:4px;background:#F6F8FA;color:#6B7684;box-sizing:border-box}
+.gs input{flex:1;border:0;background:transparent;font:inherit;font-size:13px;outline:none}
+.kbd{display:inline-block;padding:0 5px;border:1px solid #CBD2DB;border-radius:3px;font-size:11px;color:#536071;background:#fff;line-height:16px}
+.me{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;color:#3A4554}
+.pg{padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;min-width:0}
+h1{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+h2{margin:0;font-size:14px;font-weight:600}
+.crumb{font-size:12px;color:#536071}.crumb a{color:#536071}
+.p{background:#fff;border:1px solid #D3D9E1;border-radius:6px}
+.ph{display:flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border-bottom:1px solid #E2E6EC;box-sizing:border-box}
+.ph h2{font-size:13px}.ph .n{color:#536071;font-weight:400}
+.pb{padding:12px 14px}
+.row{display:flex;align-items:center;gap:8px}.col{display:flex;flex-direction:column;gap:8px}
+.r{margin-left:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border:1px solid #CBD2DB;border-radius:4px;background:#fff;font:inherit;font-size:13px;color:#121A24;cursor:pointer;white-space:nowrap;box-sizing:border-box}
+.btn:hover{text-decoration:none;background:#F6F8FA}
+.btn.pri{background:#1D5C7A;border-color:#1D5C7A;color:#fff;font-weight:600}.btn.pri:hover{background:#164A62}
+.btn.out{border-color:#1D5C7A;color:#1D5C7A;font-weight:600}
+.btn.sm{height:26px;padding:0 8px;font-size:12px}
+.btn.ghost{border-color:transparent;background:transparent;color:#3A4554}
+.btn.dis{background:#C9D6DE;border-color:#C9D6DE;color:#fff;cursor:not-allowed}
+.ib{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid #CBD2DB;border-radius:4px;background:#fff;color:#3A4554;cursor:pointer;padding:0}
+.seg{display:inline-flex;border:1px solid #CBD2DB;border-radius:4px;overflow:hidden;background:#fff}
+.seg button{height:28px;padding:0 10px;border:0;border-right:1px solid #E2E6EC;background:transparent;font:inherit;font-size:12px;color:#3A4554;cursor:pointer;white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:#E8F1F5;color:#164A62;font-weight:600}
+.seg b{font-weight:400;color:#6B7684;margin-left:4px}.seg button[aria-pressed=true] b{color:#164A62}
+.av{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#E3EEF3;color:#164A62;font-size:11px;font-weight:700;flex:0 0 auto}
+.avs{display:inline-flex}.avs .av{box-shadow:0 0 0 2px #fff}.avs .av+.av{margin-left:-6px}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;white-space:nowrap}
+.st i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.s-pre i{border:1.5px solid #9AA1AC;box-sizing:border-box}.s-run i{background:#5B5FD6}.s-wait i{background:#C98A1B}.s-done i{background:#4A5565}.s-close i{background:#121A24}
+.tag{display:inline-block;padding:0 6px;border-radius:3px;font-size:11.5px;font-weight:600;line-height:19px;white-space:nowrap}
+.tg{background:#EDF0F4;color:#3A4554;font-weight:500}
+.tw{background:#FDE7C2;color:#7A4108}.tr{background:#FBE1DC;color:#93260F}.tok{background:#E4EFEA;color:#2F6B55}.tb{background:#E3EEF3;color:#164A62}.tp{background:#ECEBFB;color:#3F3AA6}
+.cv{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:1px solid #B9D3DF;border-radius:4px;background:#fff;color:#164A62;font-size:12px;white-space:nowrap;box-sizing:border-box}
+.cv em{font-style:normal;color:#6B7684;font-size:11px}
+.cv.dflt{border-style:dashed;border-color:#AEB6C1;color:#536071}
+.lab{font-size:12px;color:#536071;font-weight:600}
+.req::after{content:" *";color:#93260F}
+.f{height:34px;padding:0 10px;border:1px solid #CBD2DB;border-radius:4px;font:inherit;font-size:13px;background:#fff;box-sizing:border-box;width:100%;color:#121A24}
+textarea.f{height:auto;padding:8px 10px;line-height:1.6;resize:vertical}
+.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.t th,.t td{padding:9px 12px;border-bottom:1px solid #E8EBEF;text-align:left;vertical-align:middle;font-weight:400}
+.t thead th{background:#F6F8FA;color:#536071;font-weight:600;font-size:12px;border-bottom:1px solid #D3D9E1;white-space:nowrap}
+.t tbody tr:hover td{background:#F5F9FB}
+.t tr.sel td{background:#E8F1F5}
+.t tr.sub td{background:#FBFCFD}
+.muted{color:#6B7684}.sm{font-size:12px}
+.bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:#EDF0F4;width:84px}.bar i{display:block;height:100%}
+.note{padding:8px 12px;border-radius:4px;background:#F1F6F9;border:1px solid #C9DDE7;color:#164A62;font-size:12px}
+.warn{padding:8px 12px;border-radius:4px;background:#FFF8EC;border:1px solid #F3D9A6;color:#7A4108;font-size:12px}
+.err{padding:8px 12px;border-radius:4px;background:#FDF1EE;border:1px solid #F1C3B8;color:#93260F;font-size:12px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid #E2E6EC;padding:0 10px}
+.tabs button{height:38px;padding:0 12px;border:0;background:transparent;font:inherit;font-size:13px;color:#536071;cursor:pointer;box-shadow:inset 0 -2px 0 transparent}
+.tabs button[aria-selected=true]{color:#121A24;font-weight:600;box-shadow:inset 0 -2px 0 #2B8CB3}
+.dlg{background:#fff;border:1px solid #CBD2DB;border-radius:8px;box-shadow:0 12px 32px rgba(18,26,36,.16);overflow:hidden}
+.dh{padding:14px 18px 10px}.dh h2{font-size:15px}.db{padding:4px 18px 14px;display:flex;flex-direction:column;gap:12px}
+.df{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid #E2E6EC;background:#FAFBFC}
+.cap{font-size:12px;color:#536071;margin-bottom:8px}.cap b{color:#121A24}
+mark{background:#FDF0C4;color:inherit;padding:0 1px;border-radius:2px}
+.sr{position:absolute;left:-9999px}
+:focus-visible{outline:2px solid #1D5C7A;outline-offset:2px}
+
+.tl{position:relative;display:flex;flex-direction:column}
+.tli{position:relative;display:grid;grid-template-columns:64px 20px minmax(0,1fr);gap:0 10px;padding:0 0 18px}
+.tli .d{font-family:'IBM Plex Mono',monospace;font-size:12px;color:#536071;padding-top:2px;text-align:right}
+.tli .rail{position:relative;display:flex;justify-content:center}
+.tli .rail::before{content:"";position:absolute;top:14px;bottom:-18px;width:2px;background:#E2E6EC}
+.tli:last-child .rail::before{display:none}
+.tli .pt{position:relative;z-index:1;width:10px;height:10px;margin-top:4px;border-radius:50%;background:#fff;border:2px solid #2B8CB3;box-sizing:border-box}
+.tli.now .pt{background:#2B8CB3}
+.tli.old .pt{border-color:#AEB6C1}
+.delta{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:3px;font-size:11.5px;font-weight:600;background:#ECEBFB;color:#3F3AA6;white-space:nowrap}
+.next{display:flex;gap:6px;align-items:flex-start;color:#164A62}
+.next::before{content:"→";font-weight:700}
+.wk{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.wk a{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid #E2E6EC;border-radius:6px;background:#fff;color:#121A24}
+.wk a:hover{text-decoration:none;border-color:#B9D3DF}
+.wk a.on{border-color:#1D5C7A;box-shadow:inset 0 0 0 1px #1D5C7A;background:#F1F6F9}
+.wk a.off{background:#F6F8FA;color:#6B7684}
+.wk .dn{font-size:12px;color:#536071}.wk .dc{font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:500}
+.plan{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #D3D9E1;border-radius:8px;background:#fff}
+.plan:hover{border-color:#B9D3DF}
+.chk{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:4px}
+.chk input{margin:3px 0 0;width:15px;height:15px;accent-color:#1D5C7A}
+.chk.on{background:#E8F1F5}
+.big{font-size:15px;font-weight:600;line-height:1.45}
+.fold{display:flex;align-items:center;gap:6px;height:32px;padding:0 10px;border:1px dashed #CBD2DB;border-radius:4px;background:transparent;font:inherit;font-size:12.5px;color:#3A4554;cursor:pointer}
+
+.app{word-break:keep-all;overflow-wrap:break-word;background:#F4F5F7;color:#16191D}
+body{background:#F4F5F7}
+.sb{border-top:0;border-right:1px solid #E4E7EB}
+.top{border-bottom:1px solid #E4E7EB}
+.p{border:1px solid #E4E7EB;border-radius:8px}
+.ph{border-bottom:1px solid #EDEFF2}
+.t{table-layout:fixed}
+.t th,.t td{border-bottom:1px solid #EDEFF2}
+.t thead th{background:#FAFBFC;border-bottom:1px solid #E4E7EB;color:#5C6573}
+.t tr.sel td{background:#EEF4F8}
+.t tbody tr:hover td{background:#F7F9FB}
+.t tr.sub td{background:#fff}
+.ell{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nw{white-space:nowrap}
+/* 컨트롤 높이 통일: 32 */
+.btn{height:32px}.btn.sm{height:28px}
+.seg{border-color:#D5DAE0}.seg button{height:30px;padding:0 12px;border-right-color:#EDEFF2}
+.seg button[aria-pressed=true]{background:#16191D;color:#fff}
+.seg button[aria-pressed=true] b{color:#C9CED6}
+.ib{width:32px;height:32px;border-color:#D5DAE0}
+.f{border-color:#D5DAE0}
+/* 색: 포인트 하나 */
+.nav a.on{background:#EEF4F8;box-shadow:none;color:#16191D}
+.nav a.on svg{color:#1D5C7A}
+.av{background:#E9ECEF;color:#3A4554}
+.cv{border:0;background:#F1F3F5;color:#3A4554;height:24px}
+.cv em{color:#7A8390}
+.cv.dflt{border:1px dashed #C3C9D1;background:#fff;color:#5C6573}
+.tg{background:#F1F3F5;color:#3A4554}
+.tb{background:#EEF4F8;color:#1D5C7A}
+.tp{background:#EEF4F8;color:#1D5C7A}
+.tok{background:#EAF3EE;color:#2F6B55}
+.delta{background:#EEF4F8;color:#1D5C7A}
+.s-run i{background:#1D5C7A}.s-wait i{background:#D08A1E}.s-done i{background:#9AA3AE}
+.bar{background:#EDEFF2}
+.note{background:#F7F9FB;border-color:#E4E7EB;color:#3A4554}
+.next{color:#3A4554}.next::before{color:#1D5C7A}
+.plan{border-color:#E4E7EB;border-radius:10px;padding:18px 20px}
+.plan:hover{border-color:#C9D6DE}
+.chk.on{background:#F1F3F5}
+.wk a{border-color:#E4E7EB}.wk a.on{border-color:#1D5C7A;box-shadow:none;background:#fff}
+.wk .dn{white-space:nowrap}
+.tli .pt{border-color:#1D5C7A}.tli.now .pt{background:#1D5C7A}.tli .rail::before{background:#E4E7EB}
+
+.ph h2{white-space:nowrap}
+.p,.dlg,section,aside{min-width:0}
+
+html{scroll-behavior:smooth}
+body{margin:0;background:#DADFE5;font-family:'IBM Plex Sans KR',sans-serif}
+.cover{max-width:1440px;margin:0 auto;padding:40px 0 24px}
+.cover h1{font-size:26px;margin:0 0 6px;color:#16191D}.cover p{margin:0 0 18px;color:#5C6573;font-size:14px}
+.toc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 16px;font-size:13.5px}
+.toc a{color:#1D5C7A;padding:6px 0;border-bottom:1px solid #C9CFD6}
+.frame{width:1440px;margin:0 auto 48px}
+.ftitle{display:flex;justify-content:space-between;align-items:center;padding:0 2px 8px;font-size:14px;font-weight:600;color:#16191D}
+.ftitle a{font-weight:400;font-size:12.5px;color:#1D5C7A}
+.fbox{position:relative;overflow:hidden;border-radius:6px;box-shadow:0 2px 14px rgba(18,26,36,.12);background:#F4F5F7}
+.fbox>div>.app{min-height:var(--h)}
+</style></head>
+<body><div class="cover" id="top"><h1>DeepFlow v3 화면 시안</h1><p>업무 영역 › KPI › Task › 활동 · 21개 화면 · 2026-12-21</p><nav class="toc"><a href="#V_Home">U02 홈</a><a href="#V_Daily">U06 Daily</a><a href="#V_Write">U05 기록 작성</a><a href="#V_Task">U07 Task 상세</a><a href="#V_Kpis">U03 KPI 현황</a><a href="#V_Kpi">U04 KPI 상세</a><a href="#V_Search">U08 분석 이력 검색</a><a href="#V_History">U09 기간별 이력</a><a href="#V_Import">U10 자료 가져오기 · 검토</a><a href="#V_Manage">U11 관리</a><a href="#V_Login">U01 로그인</a><a href="#V_Dialogs">대화상자 · 완료 · 대기 · 재개 · KPI 종료 · 충돌</a><a href="#V_States">상태 · 빈 화면 · 0건 · 권한 · 오류</a><a href="#V_Dialogs2">대화상자 2 · Task 만들기 · 계정 · 보고서 · 내보내기</a><a href="#V_KpiNew">KPI 등록 (/kpis/new)</a><a href="#V_Conditions">분석 조건 편집 (C01~C05)</a><a href="#V_Versions">활동 버전 비교 (A07)</a><a href="#V_ImportMap">가져오기 1단계 · 파일·열 매핑</a><a href="#V_ImportDone">가져오기 4단계 · 반영 결과</a><a href="#V_InputSheet">Input Sheet 후보 확인 (I05)</a><a href="#V_Admin2">관리 · 자료 범위 · 데이터 점검</a></nav></div>
+<section class="frame" id="V_Home"><div class="ftitle"><span>U02 홈</span><a href="#top">목차</a></div><div class="fbox" style="height:720px"><div style="--h:720px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row" style="align-items:flex-end"><div><div class="crumb">홈</div><h1 style="margin-top:4px">좋은 아침입니다, 분석가 A</h1></div>
+<span class="r sm muted">12월 21일 월요일</span></div>
+
+<div class="row" style="margin-top:6px"><h2 style="font-size:15px">지난번에 적어 둔 다음 할 일</h2><span class="sm muted">3개 Task</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:16px;align-items:start">
+<section aria-label="오늘 이어서 할 일" class="col" style="gap:12px">
+<article class="plan">
+<div class="row sm"><span class="muted">12-18 계획</span><span class="st s-run"><i></i>진행</span><span class="r muted">RF 영향 분석 · #41</span></div>
+<ul class="big" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px"><li style="margin:0">분석 결과 공유</li><li style="margin:0">E2에서 같은 비교</li></ul>
+
+<div class="row"><span class="row sm muted" style="gap:4px;flex-wrap:wrap"><span class="cv" style="height:22px">E1</span><span class="cv" style="height:22px">Step 10·15·19</span><span class="cv" style="height:22px">RF Power</span></span><span class="r row" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span><a class="btn pri" href="#V_Write">기록하기</a></span></div>
+</article>
+<article class="plan">
+<div class="row sm"><span class="muted">12-19 계획</span><span class="st s-run"><i></i>진행</span><span class="r muted">Daily Check · #52</span></div>
+<ul class="big" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px"><li style="margin:0">Chamber 상태 정상 여부 확인</li></ul>
+
+<div class="row"><span class="row sm muted" style="gap:4px;flex-wrap:wrap"><span class="cv" style="height:22px">E1</span><span class="cv" style="height:22px">P1</span></span><span class="r row" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span></span><a class="btn " href="#V_Write">기록하기</a></span></div>
+</article>
+<article class="plan">
+<div class="row sm"><span class="muted">12-17 계획</span><span class="st s-wait"><i></i>대기</span><span class="r muted">온도 영향 분석 · #41</span></div>
+<ul class="big" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px"><li style="margin:0">온도 로그 회신 확인</li></ul>
+<span class="warn" style="align-self:flex-start;padding:3px 8px">대기 · 설비팀 온도 로그 회신 4일째</span>
+<div class="row"><span class="row sm muted" style="gap:4px;flex-wrap:wrap"><span class="cv" style="height:22px">E1·E2</span></span><span class="r row" style="gap:6px"><span class="avs"><span class="av" title="분석가 C">C</span></span><a class="btn " href="#V_Write">기록하기</a></span></div>
+</article>
+<a class="btn ghost" href="#V_Write" style="align-self:flex-start"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>계획에 없던 일 기록</a>
+</section>
+
+<div class="col" style="gap:12px">
+<section class="p" aria-label="오늘 기록"><div class="ph"><h2>오늘 <span class="n">0건</span></h2><a class="r sm" href="#V_Daily">이번 주 보기</a></div>
+<div class="pb"><div class="wk" style="grid-template-columns:repeat(5,minmax(0,1fr))">
+<a href="#V_Daily"><span class="dn">월 15</span><span class="dc">2</span></a><a href="#V_Daily"><span class="dn">화 16</span><span class="dc">1</span></a><a href="#V_Daily"><span class="dn">수 17</span><span class="dc">2</span></a><a href="#V_Daily"><span class="dn">목 18</span><span class="dc">3</span></a><a href="#V_Daily" class="on"><span class="dn">월 21</span><span class="dc">0</span></a></div>
+<div class="sm muted" style="margin-top:10px">왼쪽 카드에서 <b style="color:#121A24">기록하기</b>를 누르면 그 Task와 조건이 채워진 채로 열립니다.</div></div></section>
+
+<section class="p" aria-label="지난 분석 찾기"><div class="ph"><h2>지난 분석 찾기</h2></div>
+<div class="pb col" style="gap:10px"><label class="gs" style="max-width:none;background:#fff"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색어</span><input placeholder="센서·Step·Recipe·키워드"></label>
+<div class="row sm" style="flex-wrap:wrap;gap:6px"><span class="muted">최근</span><a class="cv" href="#V_Search">RF Power</a><a class="cv" href="#V_Search">Step 15</a><a class="cv" href="#V_Search">H Peak</a></div></div></section>
+</div>
+</div></main></div></div></div></div></section><section class="frame" id="V_Daily"><div class="ftitle"><span>U06 Daily</span><a href="#top">목차</a></div><div class="fbox" style="height:560px"><div style="--h:560px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">Daily</div><h1 style="margin-top:4px">12월 셋째 주</h1></div>
+<span class="r row"><button class="ib" aria-label="지난주"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button><button class="btn sm">이번 주</button><button class="ib" aria-label="다음 주"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></span></div>
+<nav class="wk" aria-label="날짜">
+<a href="#"><span class="dn">월 12-15</span><span class="dc">2</span></a><a href="#"><span class="dn">화 12-16</span><span class="dc">1</span></a><a href="#"><span class="dn">수 12-17</span><span class="dc">2</span></a><a href="#" class="on" aria-current="date"><span class="dn">목 12-18</span><span class="dc">3</span></a><a href="#"><span class="dn">금 12-19</span><span class="dc">1</span></a><a href="#" class="off"><span class="dn">토 12-20</span><span class="dc">0</span></a><a href="#"><span class="dn">월 12-21 · 오늘</span><span class="dc">0</span></a></nav>
+
+<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;align-items:start">
+<section class="p" aria-label="12-18 기록"><div class="ph"><h2>12월 18일 목요일 <span class="n">3건</span></h2><a class="btn sm r" href="#V_Write"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>이 날짜로 기록</a></div>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 16px;border-bottom:1px solid #EEF0F3;color:#121A24" style="background:#F7F9FB;box-shadow:inset 3px 0 0 #1D5C7A">
+<div class="row"><span class="tag tg">분석</span><strong>RF 영향 분석</strong><span class="sm muted">#41</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span></span><span class="mono">17:05</span><span>v2</span></span></div>
+<div style="font-weight:600">Step 15에서 RF Power와 전압 상관 높음</div><div class="next sm">분석 결과 공유</div></a>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 16px;border-bottom:1px solid #EEF0F3;color:#121A24">
+<div class="row"><span class="tag tg">검증</span><strong>Daily Check</strong><span class="sm muted">#52</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span></span><span class="mono">09:10</span><span>v1</span></span></div>
+<div style="font-weight:600">정상</div><div class="next sm">—</div></a>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 16px;border-bottom:1px solid #EEF0F3;color:#121A24">
+<div class="row"><span class="tag tg">회의</span><strong>주간 회의</strong><span class="sm muted">일반 업무</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span><span class="mono">15:00</span><span>v1</span></span></div>
+<div style="font-weight:600">보고서 양식 확정</div><div class="next sm">양식 공유</div></a>
+</section>
+<section class="p" aria-label="이 날 기록 없는 업무"><div class="ph"><h2>이 날 기록 없는 참여 업무</h2></div>
+<div class="col" style="gap:0">
+<a href="#V_Write" class="row" style="padding:11px 14px;border-bottom:1px solid #EEF0F3;color:#121A24"><span class="st s-wait"><i></i>대기</span><span style="flex:1">온도 영향 분석 <span class="sm muted">#41</span></span><span class="btn sm">기록</span></a>
+<a href="#V_Write" class="row" style="padding:11px 14px;color:#121A24"><span class="st s-run"><i></i>진행</span><span style="flex:1">공통 협의 <span class="sm muted">#41</span></span><span class="btn sm">기록</span></a></div>
+<div class="sm muted" style="padding:9px 14px;border-top:1px solid #E2E6EC">기록하기 전에는 그 날 건수에 들어가지 않습니다</div></section>
+</div></main></div></div></div></div></section><section class="frame" id="V_Write"><div class="ftitle"><span>U05 기록 작성</span><a href="#top">목차</a></div><div class="fbox" style="height:820px"><div style="--h:820px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb"><a href="#V_Home">홈</a> › 기록</div>
+<div class="row" style="margin-top:4px;gap:10px"><h1>RF 영향 분석</h1><span class="st s-run"><i></i>진행</span><span class="sm muted">#41 전압 이상 원인 확인 · 장비 A</span><button class="btn sm ghost">Task 바꾸기</button></div></div>
+<span class="r row" style="gap:8px"><input class="f mono" type="date" value="2026-12-21" max="2026-12-21" aria-label="업무일" style="width:150px;height:32px"><span class="row sm" style="gap:4px"><span class="muted">수행</span><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span><button class="ib" style="width:24px;height:24px" aria-label="수행자 바꾸기"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span></span></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:12px;align-items:start">
+<div class="col" style="gap:12px">
+
+<section class="p" aria-label="지난번 계획"><div class="pb col" style="gap:8px">
+<div class="row"><span class="lab">12-18에 적은 다음 할 일</span><span class="sm muted">오늘 한 것을 고르면 아래 '한 일'에 들어갑니다</span></div>
+<label class="chk on"><input type="checkbox" checked><span>분석 결과 공유</span></label>
+<label class="chk"><input type="checkbox"><span>E2에서 같은 비교</span><span class="sm muted r">남겨 두면 오늘 '다음 할 일'로 넘어갑니다</span></label>
+</div></section>
+
+<section class="p"><div class="pb col" style="gap:14px">
+<div class="row" style="flex-wrap:wrap;gap:8px"><div class="seg" role="group" aria-label="활동 유형"><button aria-pressed="true">분석</button><button aria-pressed="false">데이터 확보</button><button aria-pressed="false">검증</button><button aria-pressed="false">회의</button><button aria-pressed="false">공유</button><button aria-pressed="false">조치</button><button aria-pressed="false">기타 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div></div>
+
+<label class="col" style="gap:6px"><span class="lab req">한 일</span><textarea class="f" rows="3" style="font-size:14px">분석 결과 공유 (주간 회의)
+Step 15에서 Recipe A·B의 RF Power 추이를 같은 기간으로 비교</textarea></label>
+
+<div class="row" style="gap:10px;padding:10px 12px;border:1px solid #EDEFF2;border-radius:6px;background:#FAFBFC;flex-wrap:wrap">
+<span class="lab">분석 조건</span>
+<span class="row" style="gap:4px;flex-wrap:wrap"><span class="cv"><em>E1</em></span><span class="cv"><em>P1</em></span><span class="cv">Step 15</span><span class="cv">RF Power</span><span class="cv"><em>Recipe</em>A · B</span><span class="cv mono">12-01~12-15</span></span>
+<span class="tag tok">Recipe 비교</span>
+<a class="btn sm ghost r" href="#V_Conditions">바꾸기</a>
+</div>
+
+<label class="col" style="gap:6px"><span class="lab">본 것</span><textarea class="f" rows="2" style="font-size:14px">Recipe B에서만 Step 15 후반 RF Power 상승</textarea></label>
+<label class="col" style="gap:6px"><span class="lab">다음 할 일</span><textarea class="f" rows="2" style="font-size:14px">E2에서 같은 비교</textarea></label>
+
+<div class="row" style="gap:8px;flex-wrap:wrap"><button class="fold" aria-expanded="false"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>결과</button><button class="fold" aria-expanded="false"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>특이사항</button><button class="fold" aria-expanded="false"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>방법 · 전처리 · 가설</button><button class="fold"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>근거 파일</button></div>
+</div></section>
+</div>
+
+<aside class="p" aria-label="이 Task의 흐름" style="position:sticky;top:12px">
+<div class="ph"><h2>이 Task의 흐름</h2><a class="r sm" href="#V_Task">전체</a></div>
+<div class="pb"><div class="tl">
+<div class="tli now"><span class="d">오늘</span><span class="rail"><span class="pt"></span></span><span class="col" style="gap:4px"><span class="sm muted">작성 중</span></span></div>
+<div class="tli"><span class="d">12-18</span><span class="rail"><span class="pt"></span></span><span class="col" style="gap:4px"><span style="font-weight:600;line-height:1.45">Step 15에서 RF Power와 전압 상관 높음</span><span class="row" style="gap:4px"><span class="delta">+ Step 19</span></span><button class="btn sm" style="align-self:flex-start">이 조건 적용</button></span></div>
+<div class="tli old"><span class="d">12-17</span><span class="rail"><span class="pt"></span></span><span class="col" style="gap:2px"><span style="line-height:1.45">Recipe별 구간 정의</span></span></div>
+<div class="tli old"><span class="d">12-16</span><span class="rail"><span class="pt"></span></span><span class="col" style="gap:2px"><span style="line-height:1.45">추출 완료 · 상관분석 시작</span><span class="sm muted">Excel 이관</span></span></div>
+</div></div></aside>
+</div>
+
+<div class="p row" style="position:sticky;bottom:0;padding:10px 14px;box-shadow:0 -2px 10px rgba(18,26,36,.06)">
+<span class="row sm" style="gap:6px;color:#2F6B55"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>필수 입력 완료</span><span class="sm muted">· 개인 초안 <span class="mono">10:42</span></span>
+<span class="r row"><a class="btn" href="#V_Home">취소</a><button class="btn pri" style="min-width:96px" title="Ctrl+Enter">저장</button></span>
+</div></main></div></div></div></div></section><section class="frame" id="V_Task"><div class="ftitle"><span>U07 Task 상세</span><a href="#top">목차</a></div><div class="fbox" style="height:860px"><div style="--h:860px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row" style="align-items:flex-end"><div><div class="crumb"><a href="#V_Kpis">KPI 현황</a> › <a href="#V_Kpi">#41 전압 이상 원인 확인</a></div>
+<div class="row" style="margin-top:4px;gap:10px"><h1>RF 영향 분석</h1><span class="st s-run"><i></i>진행</span><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></div></div>
+<span class="r row"><button class="btn">대기로</button><button class="btn">완료</button><a class="btn pri" href="#V_Write"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>기록</a></span></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;align-items:start">
+<section class="p" aria-label="활동 흐름">
+<div class="ph"><h2>흐름 <span class="n">4</span></h2>
+<div class="seg" role="group" aria-label="보기" style="margin-left:8px"><button aria-pressed="true">흐름</button><button aria-pressed="false">표</button></div>
+<span class="r row"><div class="seg" role="group" aria-label="사람"><button aria-pressed="true">모두</button><button aria-pressed="false">내가 수행</button></div></span></div>
+<div class="pb"><div class="tl">
+<div class="tli now"><span class="d">12-21</span><span class="rail"><span class="pt"></span></span>
+<div class="col" style="gap:6px;padding:10px 12px;border:1px solid #E2E6EC;border-radius:6px;background:#fff">
+<div class="row"><span class="tag tg">분석</span><span class="delta">Recipe A·B</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span><span>v1</span></span></div>
+<div class="big" style="font-size:14px">Recipe B에서만 Step 15 후반 RF Power 상승</div>
+<div class="sm" style="color:#3A4554">분석 결과 공유 · Recipe A·B 추이 비교</div>
+<div class="next sm">E2에서 같은 비교</div>
+</div></div>
+<div class="tli"><span class="d">12-18</span><span class="rail"><span class="pt"></span></span>
+<div class="col" style="gap:6px;padding:10px 12px;border:1px solid #E2E6EC;border-radius:6px;background:#fff">
+<div class="row"><span class="tag tg">분석</span><span class="delta">+ Step 19</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span></span><span><span class="tag tb" title="12-19 분석가 B 수정">v2</span></span></span></div>
+<div class="big" style="font-size:14px">Step 15에서 RF Power와 전압 상관 높음</div>
+<div class="sm" style="color:#3A4554">상관분석 완료</div>
+<div class="next sm">분석 결과 공유</div>
+</div></div>
+<div class="tli old"><span class="d">12-17</span><span class="rail"><span class="pt"></span></span>
+<div class="col" style="gap:6px;padding:10px 12px;border:1px solid #E2E6EC;border-radius:6px;background:#fff">
+<div class="row"><span class="tag tg">데이터 확보</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 B">B</span></span><span>v1</span></span></div>
+<div class="big" style="font-size:14px">Recipe별 Step 구간 정의 확정</div>
+<div class="sm" style="color:#3A4554">구간 정의</div>
+<div class="next sm">상관분석</div>
+</div></div>
+<div class="tli old"><span class="d">12-16</span><span class="rail"><span class="pt"></span></span>
+<div class="col" style="gap:6px;padding:10px 12px;border:1px solid #E2E6EC;border-radius:6px;background:#fff">
+<div class="row"><span class="tag tg">분석</span><span class="delta">E1 · Step 10·15</span><span class="r row sm muted" style="gap:6px"><span class="avs"><span class="av" title="분석가 A">A</span></span><span>v1</span><span>Excel 장비A!B8</span></span></div>
+<div class="big" style="font-size:14px">상관분석 시작</div>
+<div class="sm" style="color:#3A4554">RF 데이터 추출 완료</div>
+<div class="next sm">Step 19 추가 검토</div>
+</div></div>
+</div></div></section>
+
+<aside class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>지금 상태</h2></div>
+<div class="pb" style="display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px 10px;line-height:1.5">
+<span class="lab">목적</span><span>전압 이상과 RF Power 변화의 관련성 확인</span>
+<span class="lab">최근 관찰</span><span style="font-weight:600">Recipe B에서만 Step 15 후반 상승</span>
+<span class="lab">다음 할 일</span><span class="next">E2에서 같은 비교</span>
+<span class="lab">조건 변화</span><span class="row" style="flex-wrap:wrap;gap:4px"><span class="cv">E1</span><span class="cv">Step 10·15<b style="color:#3F3AA6">·19</b></span><span class="cv">RF Power</span><span class="cv">Recipe A·B</span></span>
+</div></section>
+<section class="p"><div class="ph"><h2>파일</h2></div><div class="col" style="gap:0">
+<div class="row" style="padding:9px 14px;border-bottom:1px solid #EEF0F3"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><a href="#">중간보고_RF.pptx</a><span class="tag tb">v2</span><span class="r sm muted mono">12-21</span></div>
+<div class="row" style="padding:9px 14px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><a href="#">상관분석.xlsx</a><span class="r sm muted mono">12-18</span></div></div></section>
+<div class="sm muted">완료하면 결과 요약을 받고 읽기 전용이 됩니다</div>
+</aside>
+</div></main></div></div></div></div></section><section class="frame" id="V_Kpis"><div class="ftitle"><span>U03 KPI 현황</span><a href="#top">목차</a></div><div class="fbox" style="height:700px"><div style="--h:700px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">KPI 현황</div><h1 style="margin-top:4px">장비 A</h1></div>
+<span class="r row"><a class="btn" href="#V_Import">자료 가져오기</a><a class="btn out" href="#V_KpiNew"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>KPI 등록</a></span></div>
+
+<div class="row" style="flex-wrap:wrap;gap:10px">
+<div class="seg" role="group" aria-label="상태"><button aria-pressed="true">진행<b>3</b></button><button aria-pressed="false">종료<b>1</b></button><button aria-pressed="false">전체</button></div>
+<div class="seg" role="group" aria-label="담당"><button aria-pressed="false">내 담당</button><button aria-pressed="true">모두</button></div>
+<button class="btn">기간 · 최근 3개월<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<span class="r sm muted">선택 행과 필터는 돌아와도 유지됩니다</span>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start">
+<section class="p" aria-label="KPI와 Task" style="overflow:hidden">
+<table class="t"><thead><tr><th style="width:5%"></th><th style="width:7%">No.</th><th style="width:30%">KPI · Task</th><th style="width:11%">상태</th><th style="width:11%">담당·참여</th><th style="width:22%">진행 · 다음 할 일</th><th style="width:7%">최근</th><th style="width:7%">시작</th></tr></thead><tbody>
+<tr><td><button class="ib" style="width:22px;height:22px;border:0;background:transparent" aria-expanded="true" aria-label="Task 펼치기"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></td><td class="mono" style="font-weight:600">#41</td><td style="font-weight:600"><span class="ell">전압 이상 원인 확인</span></td><td class="nw"><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></td><td><span class="row" style="gap:8px"><span class="bar" aria-hidden="true"><i style="width:67%;background:#1D5C7A"></i><i style="width:33%;background:#D08A1E"></i><i style="width:0%;background:#9AA3AE"></i></span><span class="sm muted">3</span></span></td><td class="mono">12-18</td><td class="mono muted">11-20</td></tr>
+<tr class="sub sel"><td></td><td></td><td style="padding-left:28px"><a class="ell" href="#V_Task" style="color:#16191D" title="RF 영향 분석">RF 영향 분석</a></td><td class="nw"><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></td><td class="sm"><span class="next" style="overflow:hidden"><span class="ell">E2에서 같은 비교</span></span></td><td class="mono">12-21</td><td></td></tr>
+<tr class="sub"><td></td><td></td><td style="padding-left:28px"><a class="ell" href="#V_Task" style="color:#16191D" title="온도 영향 분석">온도 영향 분석</a></td><td class="nw"><span class="st s-wait"><i></i>대기</span></td><td><span class="avs"><span class="av" title="분석가 C">C</span></span></td><td class="sm"><span class="next" style="overflow:hidden"><span class="ell">온도 로그 회신 확인</span></span></td><td class="mono">12-17</td><td></td></tr>
+<tr class="sub"><td></td><td></td><td style="padding-left:28px"><a class="ell" href="#V_Task" style="color:#16191D" title="공통 협의">공통 협의</a></td><td class="nw"><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span><span class="av" title="분석가 C">C</span></span></td><td class="sm"><span class="next" style="overflow:hidden"><span class="ell">주간 공유 일정</span></span></td><td class="mono">12-17</td><td></td></tr>
+<tr><td><button class="ib" style="width:22px;height:22px;border:0;background:transparent" aria-expanded="false" aria-label="Task 펼치기"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></td><td class="mono" style="font-weight:600">#52</td><td style="font-weight:600"><span class="ell">Chamber 상태 모니터링</span></td><td class="nw"><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 B">B</span></span></td><td><span class="row" style="gap:8px"><span class="bar" aria-hidden="true"><i style="width:100%;background:#1D5C7A"></i><i style="width:0%;background:#D08A1E"></i><i style="width:0%;background:#9AA3AE"></i></span><span class="sm muted">1</span></span></td><td class="mono">12-19</td><td class="mono muted">10-02</td></tr>
+<tr><td><button class="ib" style="width:22px;height:22px;border:0;background:transparent" aria-expanded="false" aria-label="Task 펼치기"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button></td><td class="mono" style="font-weight:600">#58</td><td style="font-weight:600"><span class="ell">공정편차 분석 <span class="tag tw" style="margin-left:4px" title="담당자와 요청 배경이 비어 있습니다">보완</span></span></td><td class="nw"><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span></span></td><td><span class="row" style="gap:8px"><span class="bar" aria-hidden="true"></span><span class="sm muted">0</span></span></td><td class="mono">—</td><td class="mono muted">12-14</td></tr>
+<tr><td colspan="8" style="background:#F6F8FA;font-size:12px;font-weight:600;color:#536071;padding:7px 12px">일반 업무 · KPI 없음</td></tr>
+<tr class="sub"><td></td><td></td><td style="padding-left:28px"><span class="row" style="gap:6px"><span class="ell">서버 점검</span><span class="tag tg">Infra</span></span></td><td><span class="st s-run"><i></i>진행</span></td><td><span class="av" title="분석가 D">D</span></td><td class="sm"><span class="next">월간 서버 점검</span></td><td class="mono">12-15</td><td></td></tr>
+<tr class="sub"><td></td><td></td><td style="padding-left:28px"><span class="row" style="gap:6px"><span class="ell">주간 회의</span><span class="tag tg">회의</span></span></td><td><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></td><td class="sm"><span class="next">양식 공유</span></td><td class="mono">12-18</td><td></td></tr>
+</tbody></table>
+<div class="row sm muted" style="padding:9px 14px;border-top:1px solid #E2E6EC;gap:14px"><span class="st s-run"><i></i>진행</span><span class="st s-wait"><i></i>대기</span><span class="st s-done"><i></i>완료</span><span class="st s-pre"><i></i>착수 전</span></div>
+</section>
+
+<aside class="p" aria-label="선택한 Task" style="position:sticky;top:12px">
+<div class="ph"><span class="sm muted">#41 › Task</span><button class="ib r" style="width:24px;height:24px;border:0" aria-label="닫기"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<div class="pb col" style="gap:12px">
+<div><h2 style="font-size:16px">RF 영향 분석</h2><div class="row" style="margin-top:6px"><span class="st s-run"><i></i>진행</span><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></div></div>
+<div class="col" style="gap:4px"><span class="lab">목적</span><span style="line-height:1.55">전압 이상과 RF Power 변화의 관련성 확인</span></div>
+<div class="col" style="gap:4px"><span class="lab">다음 할 일</span><span style="font-weight:600">분석 결과 공유</span><span class="sm muted">12-18 · 분석가 A</span></div>
+<div class="col" style="gap:0"><span class="lab" style="margin-bottom:4px">최근 활동</span>
+<div class="row sm" style="padding:6px 0;border-bottom:1px solid #EEF0F3"><span class="mono muted">12-18</span><span>상관분석 완료 · Step 19 추가</span></div>
+<div class="row sm" style="padding:6px 0;border-bottom:1px solid #EEF0F3"><span class="mono muted">12-17</span><span>Recipe별 구간 정의</span></div>
+<div class="row sm" style="padding:6px 0"><span class="mono muted">12-16</span><span>추출 완료 · 상관분석 시작</span></div></div>
+<div class="row"><a class="btn" href="#V_Task" style="flex:1">Task 열기</a><a class="btn pri" href="#V_Write" style="flex:1">기록</a></div>
+</div></aside>
+</div></main></div></div></div></div></section><section class="frame" id="V_Kpi"><div class="ftitle"><span>U04 KPI 상세</span><a href="#top">목차</a></div><div class="fbox" style="height:640px"><div style="--h:640px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row" style="align-items:flex-end"><div><div class="crumb"><a href="#V_Kpis">KPI 현황</a> › 장비 A</div>
+<div class="row" style="margin-top:4px;gap:10px"><span class="mono" style="font-size:19px;font-weight:600;color:#536071">#41</span><h1>전압 이상 원인 확인</h1><span class="st s-run"><i></i>진행</span></div></div>
+<span class="r row"><button class="btn">수정</button><button class="btn">과제 종료</button></span></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;align-items:start">
+<div class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>요청</h2><span class="r sm muted mono">시작 2026-11-20</span></div>
+<div class="pb" style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px 12px;line-height:1.6">
+<span class="lab">배경</span><span>두 호기에서 Step 15 구간 전압이 간헐적으로 높게 나온다는 고객 요청</span>
+<span class="lab">범위</span><span>E1·E2, 최근 3개월 데이터</span>
+<span class="lab">요청 조건</span><span class="row" style="flex-wrap:wrap;gap:6px"><span class="cv">E1 · E2</span><span class="cv">P1</span><span class="cv">Step 15</span><span class="cv">RF Power</span><span class="cv dflt" title="요청서에 없음">Recipe 미정</span></span>
+</div></section>
+
+<section class="p"><div class="ph"><h2>Task <span class="n">3</span></h2><span class="sm muted">진행 2 · 대기 1</span><a class="r btn sm" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Task</a></div>
+<table class="t"><thead><tr><th style="width:36%">Task</th><th style="width:14%">상태</th><th style="width:16%">참여</th><th style="width:22%">다음 할 일</th><th style="width:12%">최근</th></tr></thead><tbody>
+<tr><td><a href="#V_Task" style="font-weight:600;color:#121A24">RF 영향 분석</a></td><td><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></td><td>결과 공유</td><td class="mono">12-18</td></tr>
+<tr><td style="font-weight:600">온도 영향 분석</td><td><span class="st s-wait"><i></i>대기</span></td><td><span class="av" title="분석가 C">C</span></td><td><span class="tag tw">로그 회신 대기</span></td><td class="mono">12-17</td></tr>
+<tr><td style="font-weight:600">공통 협의</td><td><span class="st s-run"><i></i>진행</span></td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span><span class="av" title="분석가 C">C</span></span></td><td class="muted">—</td><td class="mono">12-17</td></tr>
+</tbody></table></section>
+</div>
+
+<div class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>담당</h2></div><div class="pb row" style="gap:12px"><span class="av" title="분석가 A">A</span><span>분석가 A</span><span class="av" title="분석가 B">B</span><span>분석가 B</span></div></section>
+<section class="p"><div class="ph"><h2>보고서</h2><a class="r btn sm" href="#"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>올리기</a></div>
+<div class="col" style="gap:0">
+<div class="row" style="padding:10px 14px;border-bottom:1px solid #EEF0F3"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><span>중간보고_RF.pptx</span><span class="tag tb">v2</span><a class="r sm" href="#">v1</a></div>
+<div class="row sm muted" style="padding:10px 14px">최종보고서는 과제 종료 때 연결합니다</div></div></section>
+<section class="p"><div class="ph"><h2>Input Sheet</h2></div>
+<div class="pb col" style="gap:8px"><div class="row"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><span>Input_41.xlsx</span><span class="tag tw r">확인 대기 2</span></div>
+<span class="sm muted">추출한 후보 중 확인한 값만 요청에 반영됩니다</span><a class="btn sm" href="#V_Import" style="align-self:flex-start">후보 확인</a></div></section>
+</div>
+</div></main></div></div></div></div></section><section class="frame" id="V_Search"><div class="ftitle"><span>U08 분석 이력 검색</span><a href="#top">목차</a></div><div class="fbox" style="height:700px"><div style="--h:700px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">분석 이력 검색</div></div></div>
+<section class="p pb col" style="gap:10px">
+<div class="row"><label class="gs" style="max-width:none;flex:1;height:38px;background:#fff"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색어</span><input value="RF Power" style="font-size:14px"></label><button class="btn pri" style="height:38px">검색</button></div>
+<div class="row" style="flex-wrap:wrap;gap:6px"><span class="lab">조건</span><span class="cv">영역 · 장비 A<button aria-label="영역 · 장비 A 조건 지우기" style="border:0;background:transparent;padding:0 0 0 2px;color:#164A62;cursor:pointer">×</button></span><span class="cv">업무일 · 최근 6개월<button aria-label="업무일 · 최근 6개월 조건 지우기" style="border:0;background:transparent;padding:0 0 0 2px;color:#164A62;cursor:pointer">×</button></span><span class="cv">Step · 15<button aria-label="Step · 15 조건 지우기" style="border:0;background:transparent;padding:0 0 0 2px;color:#164A62;cursor:pointer">×</button></span><button class="btn sm ghost"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>호기 · Recipe · Sensor</button><span class="r sm muted">조건은 한 활동 안 같은 비교 그룹에서 모두 맞을 때만 찾습니다</span></div>
+</section>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start">
+<section class="p" style="overflow:hidden">
+<div class="tabs" role="tablist"><button role="tab" aria-selected="true">활동 <span class="mono muted">5</span></button><button role="tab" aria-selected="false">과제만 일치 <span class="mono muted">2</span></button><span class="r row" style="padding-right:4px"><button class="ib" aria-label="정렬: 관련도순" title="정렬: 관련도순"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg></button><button class="ib" aria-label="Task별 묶기" title="Task별 묶기"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M7 12h10M10 19h4"/></svg></button></span></div>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 14px;border-bottom:1px solid #EEF0F3;color:#121A24">
+<div class="row"><span class="mono" style="font-weight:600">12-18</span><strong>RF 영향 분석</strong><span class="sm muted">#41</span><span class="tag tg">분석</span><span class="r"><span class="tag tb">웹 · v2</span></span></div>
+<div style="line-height:1.55">Step 15에서 <mark>RF Power</mark>와 전압 상관 높음</div>
+<div class="row" style="gap:4px;flex-wrap:wrap"><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Step 15</span><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>RF Power</span><span class="cv dflt">E1</span></div></a>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 14px;border-bottom:1px solid #EEF0F3;color:#121A24">
+<div class="row"><span class="mono" style="font-weight:600">12-21</span><strong>RF 영향 분석</strong><span class="sm muted">#41</span><span class="tag tg">분석</span><span class="r"><span class="tag tb">웹 · v1</span></span></div>
+<div style="line-height:1.55">Recipe B에서만 Step 15 후반 <mark>RF Power</mark> 상승</div>
+<div class="row" style="gap:4px;flex-wrap:wrap"><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Step 15</span><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>RF Power</span><span class="cv dflt">Recipe A/B</span></div></a>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 14px;border-bottom:1px solid #EEF0F3;color:#121A24">
+<div class="row"><span class="mono" style="font-weight:600">2025-03-14</span><strong>H Peak 비교</strong><span class="sm muted">#22</span><span class="tag tg">분석</span><span class="r"><span class="tag tg" title="원문 위치">이관 · 장비A!D41</span></span></div>
+<div style="line-height:1.55">PM 후 Step 15 <mark>RF Power</mark> 초기 상승, 3일 후 안정</div>
+<div class="row" style="gap:4px;flex-wrap:wrap"><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Step 15</span><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>RF Power</span><span class="cv dflt">E2</span></div></a>
+<a href="#V_Task" class="col" style="gap:6px;padding:12px 14px;border-bottom:1px solid #EEF0F3;color:#121A24">
+<div class="row"><span class="mono" style="font-weight:600">2024-09-02</span><strong>PM 후 초기 Wafer 경향</strong><span class="sm muted">#17</span><span class="tag tg">검증</span><span class="r"><span class="tag tg">이관 · 장비A!D18</span></span></div>
+<div style="line-height:1.55">Step 15 구간 <mark>RF Power</mark> 편차 정상 범위</div>
+<div class="row" style="gap:4px;flex-wrap:wrap"><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>Step 15</span><span class="cv" style="background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>RF Power</span></div></a>
+<div class="sm muted" style="padding:9px 14px">현재 버전만 보입니다 · 보고서 파일 안의 글은 찾지 않습니다</div>
+</section>
+
+<aside class="p"><div class="ph"><span class="sm muted">과제만 일치</span></div>
+<div class="col" style="gap:0">
+<div class="col" style="gap:2px;padding:10px 14px;border-bottom:1px solid #EEF0F3"><span><span class="mono muted">#41</span> 전압 이상 원인 확인</span><span class="sm muted">배경에 "<mark>RF Power</mark>" · 일치한 활동은 위 목록</span></div>
+<div class="col" style="gap:2px;padding:10px 14px"><span><span class="mono muted">#09</span> RF 매칭 점검</span><span class="sm muted">결론에 "<mark>RF Power</mark>" · 조건 일치 활동 없음</span></div>
+</div></aside>
+</div></main></div></div></div></div></section><section class="frame" id="V_History"><div class="ftitle"><span>U09 기간별 이력</span><a href="#top">목차</a></div><div class="fbox" style="height:640px"><div style="--h:640px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">기간별 이력</div><h1 style="margin-top:4px">12-15 ~ 12-21</h1></div><span class="r row"><button class="btn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Excel</button></span></div>
+<div class="row" style="flex-wrap:wrap;gap:10px">
+<div class="seg" role="group" aria-label="기간"><button aria-pressed="true">이번 주</button><button aria-pressed="false">이번 달</button><button aria-pressed="false">직접 지정</button></div>
+<div class="seg" role="group" aria-label="기준"><button aria-pressed="false">내가 쓴</button><button aria-pressed="true">내가 수행</button><button aria-pressed="false">내 담당 Task</button></div>
+<div class="seg" role="group" aria-label="묶기"><button aria-pressed="true">KPI별</button><button aria-pressed="false">날짜별</button></div>
+<span class="r sm muted">활동 <strong class="mono" style="color:#121A24">7</strong> · 공동 기록은 한 번만 셉니다</span>
+</div>
+<section class="p" style="overflow:hidden">
+<table class="t"><thead><tr><th style="width:9%">업무일</th><th style="width:19%">Task</th><th style="width:10%">유형</th><th style="width:30%">관찰</th><th style="width:22%">다음 할 일</th><th style="width:10%">수행</th></tr></thead><tbody>
+<tr><td colspan="6" style="background:#F6F8FA;font-weight:600;padding:8px 12px"><span class="mono muted">#41</span> 전압 이상 원인 확인 <span class="sm muted" style="font-weight:400">4</span></td></tr>
+<tr><td class="mono">12-21</td><td>RF 영향 분석</td><td><span class="tag tg">분석</span></td><td style="font-weight:600">Recipe B에서만 Step 15 후반 상승</td><td>분석 결과 공유</td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></td></tr>
+<tr><td class="mono">12-18</td><td>RF 영향 분석</td><td><span class="tag tg">분석</span></td><td style="font-weight:600">Step 15 상관 높음</td><td>분석 결과 공유</td><td><span class="avs"><span class="av" title="분석가 A">A</span></span></td></tr>
+<tr><td class="mono">12-17</td><td>공통 협의</td><td><span class="tag tg">회의</span></td><td style="font-weight:600">온도 로그 요청</td><td>회신 확인</td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 C">C</span></span></td></tr>
+<tr><td class="mono">12-16</td><td>RF 영향 분석</td><td><span class="tag tg">분석</span></td><td style="font-weight:600">상관분석 시작</td><td>Step 19 추가 검토</td><td><span class="avs"><span class="av" title="분석가 A">A</span></span></td></tr>
+<tr><td colspan="6" style="background:#F6F8FA;font-weight:600;padding:8px 12px"><span class="mono muted">#52</span> Chamber 상태 모니터링 <span class="sm muted" style="font-weight:400">2</span></td></tr>
+<tr><td class="mono">12-19</td><td>Daily Check</td><td><span class="tag tg">검증</span></td><td style="font-weight:600">정상</td><td>—</td><td><span class="avs"><span class="av" title="분석가 A">A</span></span></td></tr>
+<tr><td class="mono">12-18</td><td>Daily Check</td><td><span class="tag tg">검증</span></td><td style="font-weight:600">정상</td><td>—</td><td><span class="avs"><span class="av" title="분석가 A">A</span></span></td></tr>
+<tr><td colspan="6" style="background:#F6F8FA;font-weight:600;padding:8px 12px">일반 업무 <span class="sm muted" style="font-weight:400">1</span></td></tr>
+<tr><td class="mono">12-18</td><td>주간 회의</td><td><span class="tag tg">회의</span></td><td style="font-weight:600">—</td><td>보고서 양식 확정</td><td><span class="avs"><span class="av" title="분석가 A">A</span><span class="av" title="분석가 B">B</span></span></td></tr>
+</tbody></table></section></main></div></div></div></div></section><section class="frame" id="V_Import"><div class="ftitle"><span>U10 자료 가져오기 · 검토</span><a href="#top">목차</a></div><div class="fbox" style="height:760px"><div style="--h:760px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">자료 가져오기 › 장비A_Daily.xlsx</div><h1 style="margin-top:4px">검토</h1></div>
+<span class="r row" style="gap:14px"><span class="row" style="gap:6px;font-size:12.5px;;color:#121A24"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#E4EFEA;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span>파일·열 매핑</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#121A24"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#E4EFEA;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span>원문 대조</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;font-weight:600;color:#121A24"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#1D5C7A;color:#fff">3</span>검토</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#6B7684"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EDF0F4;color:#6B7684">4</span>반영 결과</span></span></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1.1fr);gap:12px;align-items:start">
+<section class="p" style="overflow:hidden"><div class="ph"><h2>검토할 조각 <span class="n">8</span></h2></div>
+<div class="row" style="padding:8px 10px;border-bottom:1px solid #E2E6EC"><div class="seg" role="group" aria-label="사유"><button aria-pressed="true">전체</button><button aria-pressed="false">보류<b>4</b></button><button aria-pressed="false">확정<b>1</b></button></div></div>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">장비A!B8</span><span style="grid-row:span 2"><span class="tag tok">확정</span></span><span class="ell" style="font-size:12.5px">최초 관찰</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D" style="background:#EEF4F8;box-shadow:inset 3px 0 0 #1D5C7A"><span class="mono sm muted">장비A!C8</span><span style="grid-row:span 2"><span class="tag tb">검토 중</span></span><span class="ell" style="font-size:12.5px">누적 기록 차이</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">장비A!D8</span><span style="grid-row:span 2"><span class="tag tw">누락 후보</span></span><span class="ell" style="font-size:12.5px">직전 문장 일부 삭제</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">관제!B5·C5</span><span style="grid-row:span 2"><span class="tag tg">반복 점검</span></span><span class="ell" style="font-size:12.5px">같은 문구 이틀</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">Infra!B4</span><span style="grid-row:span 2"><span class="tag tg">일반 업무?</span></span><span class="ell" style="font-size:12.5px">번호 공란</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">장비B!A9</span><span style="grid-row:span 2"><span class="tag tr">번호 충돌</span></span><span class="ell" style="font-size:12.5px">#41이 다른 시트에</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">장비A!B20</span><span style="grid-row:span 2"><span class="tag tw">분리 필요</span></span><span class="ell" style="font-size:12.5px">한 셀에 번호 2개</span></a>
+<a href="#" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:9px 12px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">장비A!C21</span><span style="grid-row:span 2"><span class="tag tw">날짜 확인</span></span><span class="ell" style="font-size:12.5px">연도 없음</span></a>
+</section>
+
+<section class="p"><div class="ph" style="flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 14px"><h2>원문 · 장비A!C8 <span class="mono muted" style="font-weight:400">12/18 · #41</span></h2><span class="sm muted">직전 승인 기록 B8과 줄 단위로 비교</span></div>
+<div class="pb col" style="gap:4px;font-size:13px">
+<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:4px;color:#6B7684"><span><span class="tag tg">반복</span></span><span style="line-height:1.5">RF 분석 — 데이터 추출 완료</span></div>
+<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:4px;background:#F6FBF8"><span><span class="tag tok">새 진전</span></span><span style="line-height:1.5">상관분석 <del style="color:#93260F">중</del> <ins style="text-decoration:none;background:#E4EFEA">완료</ins></span></div>
+<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:4px;background:#F7F7FD"><span><span class="tag tp">조건 변경</span></span><span style="line-height:1.5">Step 10 · 15 <ins style="text-decoration:none;background:#E4EFEA">· 19</ins></span></div>
+<div style="display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:4px;background:#F3F8FA"><span><span class="tag tb">다음 할 일</span></span><span style="line-height:1.5"><ins style="text-decoration:none;background:#E4EFEA">결과 공유 예정</ins></span></div>
+<div class="sm muted" style="margin-top:8px">대소문자·공백 차이는 후보를 찾을 때만 무시합니다. 수치와 단위는 그대로 둡니다.</div>
+</div></section>
+
+<section class="p"><div class="ph"><h2>변환 결과</h2></div>
+<div class="pb col" style="gap:12px">
+<div class="col" style="gap:4px"><span class="lab">Task</span><div class="row" style="flex-wrap:wrap"><strong>RF 영향 분석</strong><span class="sm muted">#41</span><span class="tag tb r">같은 Task 후보</span></div><span class="sm muted">제목·목적 일치, B8과 이틀 차이</span><button class="btn sm ghost" style="align-self:flex-start">다른 Task 고르기</button></div>
+<div class="col" style="gap:0"><span class="lab" style="margin-bottom:2px">판단</span>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 0;border-bottom:1px solid #EDEFF2"><span style="line-height:1.45">데이터 추출 완료</span><span style="grid-row:span 2"><span class="tag tg">반복 제외</span></span><span class="sm muted">새 활동에서 뺌</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 0;border-bottom:1px solid #EDEFF2"><span style="line-height:1.45">상관분석 완료</span><span style="grid-row:span 2"><span class="tag tok">새 활동</span></span><span class="sm muted">12-18 새 활동</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 0;border-bottom:1px solid #EDEFF2"><span style="line-height:1.45">Step 19 추가</span><span style="grid-row:span 2"><span class="tag tp">조건</span></span><span class="sm muted">12-18 활동의 조건</span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 0;border-bottom:1px solid #EDEFF2"><span style="line-height:1.45">결과 공유 예정</span><span style="grid-row:span 2"><span class="tag tb">다음 할 일</span></span><span class="sm muted">다음 할 일 칸</span></div>
+</div>
+<div class="row"><button class="btn sm">보류</button><button class="btn sm">분리 · 합치기</button><button class="btn sm pri r">확정</button></div>
+</div></section>
+</div>
+
+<div class="p row" style="padding:10px 14px;gap:14px;font-size:12.5px">
+<span class="lab">대사</span><span class="mono">분할 후보 31 = 신규 18 + 정정 2 + 반복 제외 7 + 보류 3 + 실패 1</span><span class="muted">· 원본 셀 24</span>
+<span class="r row"><button class="btn sm">나중에 계속</button><button class="btn sm pri">반영 결과 보기</button></span></div></main></div></div></div></div></section><section class="frame" id="V_Manage"><div class="ftitle"><span>U11 관리</span><a href="#top">목차</a></div><div class="fbox" style="height:780px"><div style="--h:780px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a><a href="#V_Manage" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>관리</a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">M</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">관리자 M</strong><span class="sm muted">관리자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">관리</div><h1 style="margin-top:4px">계정과 기준정보</h1></div><span class="r row"><button class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>계정 발급</button></span></div>
+<section class="p" style="overflow:hidden">
+<div class="tabs" role="tablist"><button role="tab" aria-selected="true">계정</button><button role="tab" aria-selected="false">자료 범위</button><button role="tab" aria-selected="false">임시 기준정보 <span class="tag tw">3</span></button><button role="tab" aria-selected="false">감사 기록</button></div>
+<table class="t"><thead><tr><th style="width:15%">로그인 ID</th><th style="width:14%">이름</th><th style="width:15%">역할</th><th style="width:12%">상태</th><th style="width:16%">참여 Task</th><th style="width:28%"></th></tr></thead><tbody>
+<tr><td class="mono">analyst.a</td><td>분석가 A</td><td><select class="f" style="height:28px;width:auto"><option>작성자</option></select></td><td><span class="tag tok">활성</span></td><td class="sm">4</td><td class="sm"></td></tr>
+<tr><td class="mono">analyst.b</td><td>분석가 B</td><td><select class="f" style="height:28px;width:auto"><option>작성자</option></select></td><td><span class="tag tok">활성</span></td><td class="sm">3</td><td class="sm"></td></tr>
+<tr><td class="mono">analyst.c</td><td>분석가 C</td><td><select class="f" style="height:28px;width:auto"><option>작성자</option></select></td><td><span class="tag tok">활성</span></td><td class="sm">2</td><td class="sm"></td></tr>
+<tr><td class="mono">analyst.d</td><td>분석가 D</td><td><select class="f" style="height:28px;width:auto"><option>작성자</option></select></td><td><span class="tag tg">비활성</span></td><td class="sm">1</td><td class="sm"><span class="warn" style="padding:2px 8px">담당 Task 1 · <a href="#">재배정</a> · 원작성자는 유지</span></td></tr>
+<tr><td class="mono">viewer.v</td><td>조회자 V</td><td><select class="f" style="height:28px;width:auto"><option>조회자</option></select></td><td><span class="tag tok">활성</span></td><td class="sm">—</td><td class="sm"></td></tr>
+<tr><td class="mono">admin.m</td><td>관리자 M</td><td><select class="f" style="height:28px;width:auto"><option>관리자</option></select></td><td><span class="tag tg">첫 로그인 전</span></td><td class="sm">—</td><td class="sm"><span class="muted">관리 역할만으로는 Task를 고칠 수 없습니다</span></td></tr>
+</tbody></table></section>
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start">
+<section class="p"><div class="ph"><h2>임시 기준정보</h2><span class="sm muted">장비 A · Sensor</span></div>
+<table class="t"><thead><tr><th style="width:30%">입력된 이름</th><th style="width:14%">사용</th><th style="width:30%">비슷한 정식 항목</th><th style="width:26%"></th></tr></thead><tbody>
+<tr><td class="mono">RF-Power</td><td class="mono">3</td><td class="mono">RF Power</td><td><button class="btn sm">정식 항목에 연결</button></td></tr>
+<tr><td class="mono">Gas Flow N2 Aux</td><td class="mono">4</td><td class="muted">없음</td><td><button class="btn sm">정식 등록</button></td></tr>
+<tr><td class="mono">Chmbr Press</td><td class="mono">14</td><td class="mono">Chamber Pressure</td><td><button class="btn sm">정식 항목에 연결</button></td></tr>
+</tbody></table>
+<div class="sm muted" style="padding:9px 14px;border-top:1px solid #E2E6EC">자동으로 합치지 않습니다. 연결해도 당시 기록의 표기는 그대로 남습니다.</div></section>
+
+<section class="p"><div class="ph"><h2>감사 기록</h2><a class="r sm" href="#">전체</a></div>
+<div class="col" style="gap:0;font-size:12.5px">
+<div class="row" style="padding:9px 14px;border-bottom:1px solid #EEF0F3"><span class="mono muted">12-21 10:45</span><span class="av" title="분석가 A">A</span><span>활동 생성 · RF 영향 분석 12-21 v1</span></div>
+<div class="row" style="padding:9px 14px;border-bottom:1px solid #EEF0F3"><span class="mono muted">12-20 16:02</span><span class="av" title="관리자 M">M</span><span>계정 비활성 · analyst.d</span></div>
+<div class="row" style="padding:9px 14px;border-bottom:1px solid #EEF0F3"><span class="mono muted">12-19 09:12</span><span class="av" title="분석가 B">B</span><span>활동 수정 · 12-18 v1 → v2</span></div>
+<div class="row" style="padding:9px 14px"><span class="mono muted">12-19 08:30</span><span class="av" title="분석가 A">A</span><span>반출 · KPI #41 전체 이력 XLSX</span></div>
+</div></section>
+</div></main></div></div></div></div></section><section class="frame" id="V_Login"><div class="ftitle"><span>U01 로그인</span><a href="#top">목차</a></div><div class="fbox" style="height:460px"><div style="--h:460px"><div class="app" style="background:#E6EAEF;padding:28px 32px;box-sizing:border-box;display:block">
+<div style="display:flex;gap:28px;align-items:flex-start;justify-content:center;padding-top:40px">
+<div class="col" style="width:380px;gap:6px"><div class="cap"><b>U01 로그인</b> · /login</div>
+<div class="dlg" style="padding:28px 28px 24px">
+<div class="row" style="gap:8px;font-size:17px;font-weight:700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<div class="sm muted" style="margin:6px 0 22px">분석 이력 기록 · 사내 시범 운영</div>
+<label class="col" style="gap:4px;margin-bottom:12px"><span class="lab">로그인 ID</span><input class="f" value="analyst.a"></label>
+<label class="col" style="gap:4px;margin-bottom:18px"><span class="lab">비밀번호</span><input class="f" type="password" value="password"></label>
+<button class="btn pri" style="width:100%;height:38px">로그인</button>
+<div class="sm muted" style="margin-top:14px">계정은 관리자가 발급합니다. 가입 화면은 없습니다.</div>
+</div></div>
+<div class="col" style="width:380px;gap:6px"><div class="cap"><b>첫 로그인</b> · 암호 변경</div>
+<div class="dlg" style="padding:24px 28px">
+<h2 style="font-size:15px">새 비밀번호를 정하세요</h2>
+<div class="sm muted" style="margin:4px 0 16px">관리자가 발급한 임시 비밀번호는 한 번만 쓸 수 있습니다.</div>
+<label class="col" style="gap:4px;margin-bottom:12px"><span class="lab">새 비밀번호</span><input class="f" type="password" value="password12"></label>
+<label class="col" style="gap:4px;margin-bottom:18px"><span class="lab">한 번 더</span><input class="f" type="password" value="password12"></label>
+<button class="btn pri" style="width:100%;height:38px">변경하고 시작</button>
+</div></div>
+<div class="col" style="width:380px;gap:6px"><div class="cap"><b>비활성 계정</b></div>
+<div class="dlg" style="padding:24px 28px">
+<div class="err" style="margin-bottom:14px">이 계정은 사용이 중지되었습니다.</div>
+<div style="line-height:1.6">로그인과 저장이 막혀 있습니다. 이전에 쓴 기록은 작성자 이름 그대로 남아 있습니다.</div>
+<div class="sm muted" style="margin-top:14px">문의 · 관리자 M (내선 1234)</div>
+</div></div>
+</div></div></div></div></section><section class="frame" id="V_Dialogs"><div class="ftitle"><span>대화상자 · 완료 · 대기 · 재개 · KPI 종료 · 충돌</span><a href="#top">목차</a></div><div class="fbox" style="height:920px"><div style="--h:920px"><div class="app" style="background:#E6EAEF;padding:28px 32px;box-sizing:border-box;display:block">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 24px;align-items:start">
+<div><div class="cap"><b>Task 완료</b> · 결과 요약 필수</div><div class="dlg"><div class="dh"><h2>RF 영향 분석 완료</h2><div class="sm muted" style="margin-top:4px">완료하면 이 Task는 읽기 전용이 됩니다</div></div>
+<div class="db"><label class="col" style="gap:4px"><span class="lab req">결과 요약</span><textarea class="f" rows="3">Recipe B Step 15 후반 RF Power 상승이 전압 이상과 같이 나타남. E2 반복 여부는 미검증.</textarea></label>
+<details><summary class="sm" style="cursor:pointer;color:#1D5C7A">원인 · 한계 · 조치 · 후속 질문 (선택)</summary></details>
+<div class="sm muted">근거 · 12-21 활동 v1, 12-18 활동 v2</div></div>
+<div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn pri">완료</button></div></div></div>
+
+<div><div class="cap"><b>대기로 전환</b> · 사유 필수</div><div class="dlg"><div class="dh"><h2>온도 영향 분석을 대기로</h2></div>
+<div class="db"><label class="col" style="gap:4px"><span class="lab req">대기 사유</span><input class="f" value="온도 로그 회신 대기 (설비팀)"></label>
+<div class="sm muted">대기 중에 쓴 기록(회신 확인 등)은 상태를 바꾸지 않습니다. 다시 진행하려면 직접 전환합니다.</div></div>
+<div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn pri">대기로</button></div></div>
+<div style="height:24px"></div>
+<div class="cap"><b>다시 진행</b> · 완료 후 정정</div><div class="dlg"><div class="dh"><h2>완료된 Task를 다시 엽니다</h2></div>
+<div class="db"><label class="col" style="gap:4px"><span class="lab req">사유</span><input class="f" placeholder="예: E2 데이터 추가 확보"></label>
+<div class="sm muted">이전 결론과 완료 시각은 그대로 남고, 다시 완료하면 결론이 하나 더 쌓입니다.</div></div>
+<div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn dis" disabled>다시 진행</button></div></div></div>
+
+<div><div class="cap"><b>KPI 종료</b> · 미완료 Task 정리 후</div><div class="dlg"><div class="dh"><h2>#41 전압 이상 원인 확인 종료</h2></div>
+<div class="db"><div class="warn">끝나지 않은 Task 2개를 먼저 정리하세요.</div>
+<div class="col" style="gap:0">
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EEF0F3"><span class="st s-run"><i></i>진행</span><span>공통 협의</span><button class="btn sm r">완료</button></div>
+<div class="row" style="padding:8px 0"><span class="st s-wait"><i></i>대기</span><span>온도 영향 분석</span><button class="btn sm r">완료</button></div></div>
+<label class="col" style="gap:4px"><span class="lab req">종료일</span><input class="f mono" type="date" value="2026-12-21" style="width:160px"></label>
+<label class="col" style="gap:4px"><span class="lab req">결과 요약</span><textarea class="f" rows="2"></textarea></label></div>
+<div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn dis" disabled>종료</button></div></div></div>
+</div>
+
+<div style="margin-top:28px"><div class="cap"><b>저장 충돌</b> · 다른 사람이 먼저 저장</div><div class="dlg" style="max-width:1040px"><div class="dh"><h2>분석가 B가 먼저 저장했습니다</h2><div class="sm muted" style="margin-top:4px">12-18 활동 · 내가 열었을 때 v1 · 지금 v2 (12-19 09:12)</div></div>
+<div class="db"><table class="t" style="border:1px solid #E2E6EC;border-radius:6px"><thead><tr><th style="width:14%">항목</th><th style="width:43%">저장된 최신 · v2</th><th style="width:43%">내 초안</th></tr></thead><tbody>
+<tr><td class="lab">조건 · Step</td><td>10 · 15 · <ins style="text-decoration:none;background:#E4EFEA">19</ins></td><td>10 · 15</td></tr>
+<tr><td class="lab">관찰</td><td>Step 15에서 RF Power와 전압 상관 높음</td><td style="background:#FFF8EC">Step 15에서 상관 높음, <ins style="text-decoration:none;background:#FDF0C4">Step 10은 낮음</ins></td></tr>
+<tr><td class="lab">다음 할 일</td><td colspan="2" class="muted">같음</td></tr>
+</tbody></table>
+<div class="sm muted">내 초안은 지워지지 않았습니다. 최신 내용 위에 내 변경을 옮긴 뒤 저장하세요.</div></div>
+<div class="df"><button class="btn ghost">내 초안 복사</button><span class="r"></span><button class="btn">취소</button><button class="btn pri">최신 내용에 내 변경 합치기</button></div></div></div></div></div></div></section><section class="frame" id="V_States"><div class="ftitle"><span>상태 · 빈 화면 · 0건 · 권한 · 오류</span><a href="#top">목차</a></div><div class="fbox" style="height:460px"><div style="--h:460px"><div class="app" style="background:#E6EAEF;padding:28px 32px;box-sizing:border-box;display:block">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start">
+<div><div class="cap"><b>빈 홈</b> · 새 계정</div><div class="p pb col" style="gap:12px;align-items:flex-start;padding:24px">
+<h2 style="font-size:16px">아직 참여한 업무가 없습니다</h2>
+<div class="muted" style="line-height:1.6">담당자가 Task에 참여자로 넣어 주면 여기에 보입니다. 지난 분석은 지금도 검색할 수 있습니다.</div>
+<div class="row"><a class="btn" href="#V_Search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a class="btn" href="#V_Kpis">KPI 현황</a></div></div></div>
+
+<div><div class="cap"><b>검색 0건</b> · 조건 하나씩 풀기</div><div class="p pb col" style="gap:12px;padding:24px">
+<h2 style="font-size:16px">"RF Power"에 맞는 활동이 없습니다</h2>
+<div class="row" style="flex-wrap:wrap;gap:6px"><span class="cv">호기 · E3<button aria-label="호기 · E3 조건 지우기" style="border:0;background:transparent;padding:0 0 0 2px;color:#164A62;cursor:pointer">×</button></span><span class="cv">Step · 15<button aria-label="Step · 15 조건 지우기" style="border:0;background:transparent;padding:0 0 0 2px;color:#164A62;cursor:pointer">×</button></span><span class="cv">업무일 · 최근 1개월<button aria-label="업무일 · 최근 1개월 조건 지우기" style="border:0;background:transparent;padding:0 0 0 2px;color:#164A62;cursor:pointer">×</button></span></div>
+<div class="sm muted">조건을 하나 빼면 결과가 나옵니다</div>
+<div class="row" style="flex-wrap:wrap"><button class="btn sm">호기 빼기 · 6건</button><button class="btn sm">기간을 6개월로 · 2건</button></div></div></div>
+
+<div><div class="cap"><b>조회자</b> · 쓰기 차단</div><div class="p pb col" style="gap:12px;padding:24px">
+<div class="row"><h2 style="font-size:16px">조회 전용 계정입니다</h2><span class="tag tg r">조회자</span></div>
+<div class="muted" style="line-height:1.6">기록 작성·수정 버튼은 보이지 않습니다. 주소로 작성 화면을 열어도 저장되지 않습니다.</div>
+<div class="err">이 계정은 기록을 저장할 수 없습니다.</div></div></div>
+
+<div><div class="cap"><b>열람 범위 밖</b> · 직접 주소로 연 경우</div><div class="p pb col" style="gap:12px;padding:24px">
+<div class="row" style="gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><h2 style="font-size:16px">볼 수 없는 자료입니다</h2></div>
+<div class="muted" style="line-height:1.6">제목과 파일은 보여 드리지 않습니다. 필요하면 관리자에게 범위를 요청하세요.</div>
+<a class="btn" href="#V_Home" style="align-self:flex-start">홈으로</a></div></div>
+
+<div><div class="cap"><b>저장 실패</b> · 네트워크</div><div class="p pb col" style="gap:12px;padding:24px">
+<div class="err">저장하지 못했습니다. 입력한 내용은 개인 초안에 남아 있습니다.</div>
+<div class="row"><button class="btn pri">다시 저장</button><span class="sm muted">초안 10:42</span></div></div></div>
+
+<div><div class="cap"><b>좁은 창</b> · 1200px 미만</div><div class="p pb col" style="gap:10px;padding:24px">
+<div class="row"><h2 style="font-size:16px">새 기록</h2><button class="btn sm r">참고 기록 열기</button></div>
+<div class="muted" style="line-height:1.6">오른쪽 참고 패널은 접히고 버튼으로 엽니다. 열어도 왼쪽 입력은 그대로입니다.</div></div></div>
+</div></div></div></div></section><section class="frame" id="V_Dialogs2"><div class="ftitle"><span>대화상자 2 · Task 만들기 · 계정 · 보고서 · 내보내기</span><a href="#top">목차</a></div><div class="fbox" style="height:1000px"><div style="--h:1000px"><div class="app" style="background:#E6EAEF;padding:28px 32px;box-sizing:border-box;display:block">
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 24px;align-items:start">
+<div><div class="cap"><b>Task 만들기</b> · T01 · T02</div><div class="dlg"><div class="dh"><h2>Task 만들기</h2></div>
+<div class="db">
+<div class="seg" role="group" style="align-self:flex-start"><button aria-pressed="true">KPI 분석</button><button aria-pressed="false">일반 업무</button></div>
+<label class="col" style="gap:4px"><span class="lab req">KPI</span><select class="f"><option>#41 전압 이상 원인 확인</option></select></label>
+<label class="col" style="gap:4px"><span class="lab req">제목</span><input class="f" value="E2 RF 영향 확인"></label>
+<label class="col" style="gap:4px"><span class="lab req">목적</span><input class="f" placeholder="결론을 낼 질문 한 줄"></label>
+<div class="col" style="gap:4px"><span class="lab req">참여자</span><div class="f row" style="height:auto;min-height:34px;padding:4px 6px;gap:4px"><span class="cv"><span class="av" title="분석가 A">A</span> A (나) ×</span><input placeholder="추가" style="flex:1;border:0;font:inherit;outline:none"></div></div>
+<div class="sm muted">같은 목적이면 새로 만들지 말고 기존 Task에 참여자로 들어가세요. <a href="#">#41 Task 3개 보기</a></div>
+</div><div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn pri">만들기</button></div></div>
+<div style="height:16px"></div>
+<div class="dlg"><div class="db" style="padding-top:14px"><div class="seg" role="group" style="align-self:flex-start"><button aria-pressed="false">KPI 분석</button><button aria-pressed="true">일반 업무</button></div>
+<label class="col" style="gap:4px"><span class="lab req">영역</span><select class="f"><option>Infra</option></select></label>
+<label class="col" style="gap:4px"><span class="lab req">종류</span><div class="seg" role="group"><button aria-pressed="true">회의</button><button aria-pressed="false">기술지원</button><button aria-pressed="false">인프라</button><button aria-pressed="false">기타</button></div></label>
+<span class="sm muted">KPI 수에 들어가지 않고 Daily에만 보입니다</span></div></div>
+</div>
+
+<div><div class="cap"><b>계정 발급</b> · AUTH01 · 관리자</div><div class="dlg"><div class="dh"><h2>계정 발급</h2></div>
+<div class="db">
+<label class="col" style="gap:4px"><span class="lab req">로그인 ID</span><input class="f mono" value="analyst.e"></label>
+<label class="col" style="gap:4px"><span class="lab req">이름</span><input class="f" value="분석가 E"></label>
+<label class="col" style="gap:4px"><span class="lab req">역할</span><select class="f"><option>작성자</option><option>조회자</option><option>관리자</option></select></label>
+<label class="col" style="gap:4px"><span class="lab">자료 범위</span><select class="f"><option>장비 A 팀</option></select></label>
+<div class="note">임시 비밀번호는 한 번만 보여 드립니다. 첫 로그인 때 바꾸게 됩니다.</div>
+</div><div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn pri">발급</button></div></div></div>
+
+<div><div class="cap"><b>보고서 올리기</b> · F01 · 같은 이름</div><div class="dlg"><div class="dh"><h2>중간보고_RF.pptx가 이미 있습니다</h2></div>
+<div class="db">
+<label class="row" style="gap:8px;padding:10px;border:1px solid #1D5C7A;border-radius:6px;align-items:flex-start"><input type="radio" checked name="rp" style="margin-top:3px"><span class="col" style="gap:2px"><b>새 버전 v3으로</b><span class="sm muted">이전 기록에서는 v1·v2를 그대로 엽니다</span></span></label>
+<label class="row" style="gap:8px;padding:10px;border:1px solid #E4E7EB;border-radius:6px;align-items:flex-start"><input type="radio" name="rp" style="margin-top:3px"><span class="col" style="gap:2px"><b>별도 자료로</b><span class="sm muted">이름이 같아도 다른 보고서로 둡니다</span></span></label>
+<label class="col" style="gap:4px"><span class="lab">연결</span><select class="f"><option>Task · RF 영향 분석 (중간보고)</option><option>KPI #41 (최종보고)</option></select></label>
+</div><div class="df"><span class="r"></span><button class="btn">취소</button><button class="btn pri">올리기</button></div></div>
+<div style="height:16px"></div>
+<div class="cap"><b>내보내기</b> · S05</div><div class="dlg"><div class="dh"><h2>내보내기</h2></div>
+<div class="db">
+<label class="row" style="gap:8px"><input type="radio" checked name="ex">KPI #41 전체 업무 이력 · XLSX</label>
+<label class="row" style="gap:8px"><input type="radio" name="ex">기간별 Daily 12-15~12-21 · XLSX</label>
+<span class="sm muted">한 행 = 확정된 활동 하나 · 초안과 보류는 빠집니다 · 받은 기록이 남습니다</span>
+<div class="err">장비 A 팀 범위는 아직 반출 승인 전입니다.</div>
+</div><div class="df"><span class="r"></span><button class="btn">닫기</button><button class="btn dis" disabled>내려받기</button></div></div></div>
+</div>
+<div style="margin-top:28px;max-width:900px"><div class="cap"><b>초안 이어 쓰기</b> · A05 · 다시 들어왔을 때</div><div class="p row" style="padding:12px 16px;gap:12px"><span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg></span><span style="flex:1">저장하지 않은 초안이 있습니다 · <span class="mono">12-21 10:42</span> · 다른 사람에게는 보이지 않습니다</span><button class="btn">버리기</button><button class="btn pri">이어 쓰기</button></div></div></div></div></div></section><section class="frame" id="V_KpiNew"><div class="ftitle"><span>KPI 등록 (/kpis/new)</span><a href="#top">목차</a></div><div class="fbox" style="height:860px"><div style="--h:860px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row" style="align-items:flex-end"><div><div class="crumb"><a href="#V_Kpis">KPI 현황</a> › 새 KPI</div><h1 style="margin-top:4px">KPI 등록</h1></div>
+<span class="r sm muted">기존 원장이 있으면 <a href="#V_Import">자료 가져오기</a>로 한꺼번에 등록합니다</span></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;align-items:start">
+<div class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>기본 정보</h2></div>
+<div class="pb" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 16px">
+<label class="col" style="gap:4px"><span class="lab req">업무 영역</span><select class="f"><option>장비 A</option><option>장비 B</option><option>Infra</option></select></label>
+<label class="col" style="gap:4px"><span class="lab req">KPI No.</span><input class="f mono" value="041" style="border-color:#C9573F">
+<span class="sm" style="color:#93260F">#41이 이미 있습니다 · 장비 A · 전압 이상 원인 확인 <a href="#V_Kpi">열기</a></span></label>
+<label class="col" style="gap:4px;grid-column:span 2"><span class="lab req">제목</span><input class="f" value="공정편차 분석">
+<span class="sm" style="color:#7A4108">같은 제목 #58이 있습니다. 번호가 다르면 다른 과제로 구분됩니다.</span></label>
+<label class="col" style="gap:4px"><span class="lab req">시작일</span><input class="f mono" type="date" value="2026-12-21"></label>
+<div class="col" style="gap:4px"><span class="lab req">담당자</span><div class="f row" style="height:auto;min-height:34px;padding:4px 6px;gap:4px;flex-wrap:wrap"><span class="cv"><span class="av" title="분석가 A">A</span> 분석가 A ×</span><input placeholder="이름 검색" style="flex:1;min-width:80px;border:0;font:inherit;font-size:13px;outline:none"></div></div>
+</div></section>
+
+<section class="p"><div class="ph"><h2>고객 요청</h2><span class="sm muted">선택 · 나중에 채워도 됩니다</span></div>
+<div class="pb col" style="gap:14px">
+<label class="col" style="gap:4px"><span class="lab">요청 배경</span><textarea class="f" rows="2" placeholder="고객이 무엇을 왜 요청했는지"></textarea></label>
+<label class="col" style="gap:4px"><span class="lab">범위</span><input class="f" placeholder="예: E1·E2, 최근 3개월"></label>
+<div class="col" style="gap:6px"><span class="lab">요청 조건</span><span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>호기</button><button class="btn sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>PM</button><button class="btn sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Recipe</button><button class="btn sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Step</button><button class="btn sm"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Sensor</button></span>
+<span class="sm muted">요청서에 적힌 조건입니다. Task를 만들 때 기본값으로 제안되고, 실제 분석 조건은 기록마다 따로 남습니다.</span></div>
+</div></section>
+</div>
+
+<aside class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>Input Sheet로 채우기</h2></div>
+<div class="pb col" style="gap:10px">
+<div class="col" style="align-items:center;gap:6px;padding:18px;border:1px dashed #C3C9D1;border-radius:6px;background:#FAFBFC;text-align:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>파일을 끌어 놓거나 <a href="#">선택</a></span><span class="sm muted">.xlsx · 합의된 양식 1종</span></div>
+<span class="sm muted">배경·조건 후보를 원본 위치와 함께 보여 드립니다. 확인한 값만 들어갑니다. 다른 양식은 첨부만 하고 직접 입력하세요.</span>
+</div></section>
+<section class="p"><div class="ph"><h2>열람 범위</h2></div>
+<div class="pb col" style="gap:8px"><select class="f"><option>장비 A 팀</option><option>지정한 사람만</option></select>
+<span class="sm muted">범위 밖 사람에게는 목록·검색·건수·파일 어디에도 보이지 않습니다.</span></div></section>
+<section class="p"><div class="pb col" style="gap:6px">
+<div class="row sm" style="color:#93260F"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>KPI No. 중복 · 등록할 수 없습니다</div>
+<div class="row sm" style="color:#7A4108"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>같은 제목 경고 · 등록은 됩니다</div>
+<div class="row sm" style="color:#2F6B55"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>필수 4개 입력됨</div></div></section>
+</aside>
+</div>
+
+<div class="p row" style="position:sticky;bottom:0;padding:10px 14px">
+<span class="sm muted">등록하면 담당자에게 보이고, 이후 수정은 이력에 남습니다</span>
+<span class="r row"><a class="btn" href="#V_Kpis">취소</a><button class="btn dis" disabled title="KPI No.를 바꾸세요">등록</button></span></div></main></div></div></div></div></section><section class="frame" id="V_Conditions"><div class="ftitle"><span>분석 조건 편집 (C01~C05)</span><a href="#top">목차</a></div><div class="fbox" style="height:900px"><div style="--h:900px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb"><a href="#V_Write">기록 · RF 영향 분석</a> › 분석 조건</div><h1 style="margin-top:4px">분석 조건</h1></div>
+<span class="r row"><a class="btn" href="#V_Write">취소</a><a class="btn pri" href="#V_Write">기록에 적용</a></span></div>
+
+<div style="display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:12px;align-items:start">
+<div class="col" style="gap:12px">
+<section class="p"><div class="pb col" style="gap:14px">
+<div class="col" style="gap:6px"><span class="lab">비교 유형</span><div class="seg" role="group" aria-label="비교 유형" style="flex-wrap:wrap"><button aria-pressed="false">단일</button><button aria-pressed="true">호기 비교</button><button aria-pressed="false">Recipe 비교</button><button aria-pressed="false">PM</button><button aria-pressed="false">기간</button><button aria-pressed="false">유지보수 전후</button><button aria-pressed="false">Wafer · Lot</button><button aria-pressed="false">Sensor</button><button aria-pressed="false">Step</button><button aria-pressed="false">기타</button></div>
+<span class="sm muted">호기 비교: 여러 호기 · 같은 Recipe·Step·Sensor · PM은 호기마다</span></div>
+
+<div class="col" style="gap:8px"><span class="lab">공통 조건</span>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<label class="col" style="gap:4px"><span class="sm muted">Recipe</span><input class="f" value="Recipe A"></label>
+<label class="col" style="gap:4px"><span class="sm muted">Step</span><input class="f" value="15"></label>
+<label class="col" style="gap:4px"><span class="sm muted">Sensor</span><div class="f row" style="height:auto;min-height:34px;padding:4px 6px;gap:4px;flex-wrap:wrap"><span class="cv">RF Power ×</span><span class="cv dflt" title="목록에 없는 이름">RF-Power · 임시 ×</span></div></label>
+<label class="col" style="gap:4px"><span class="sm muted">데이터 기간</span><input class="f mono" value="2026-12-01 ~ 2026-12-15"></label>
+<label class="col" style="gap:4px"><span class="sm muted">데이터 유형</span><select class="f"><option>Trace</option><option>Summary</option></select></label>
+</div>
+<div class="warn row" style="gap:8px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>"RF-Power"는 목록에 없어 임시 항목으로 넣었습니다. 비슷한 정식 항목: <b>RF Power</b> · 자동으로 합치지 않습니다</span></div>
+</div>
+
+<div class="col" style="gap:8px"><span class="lab">호기별</span>
+<table class="t" style="border:1px solid #EDEFF2;border-radius:6px"><thead><tr><th style="width:22%">호기</th><th style="width:58%">PM</th><th style="width:20%"></th></tr></thead><tbody>
+<tr><td style="font-weight:600">E1</td><td><span class="row" style="gap:4px"><span class="cv">P1 ×</span><button class="btn sm ghost"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span></td><td><button class="btn sm ghost">빼기</button></td></tr>
+<tr><td style="font-weight:600">E2</td><td><span class="row" style="gap:4px"><span class="cv">P1 ×</span><span class="cv">P2 ×</span><button class="btn sm ghost"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></span></td><td><button class="btn sm ghost">빼기</button></td></tr>
+</tbody></table>
+<button class="btn sm" style="align-self:flex-start"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>호기</button>
+<div class="err">호기와 Recipe가 함께 바뀌면 이 양식으로 비교할 수 없습니다. <b>기타</b>를 골라 그룹별 차이를 적으세요.</div>
+</div>
+</div></section>
+
+<section class="p"><div class="ph"><h2>방법 · 전처리 · 가설</h2><span class="sm muted">선택</span></div>
+<div class="pb" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px">
+<div class="col" style="gap:6px;grid-column:span 2"><span class="lab">방법</span><span class="row" style="gap:6px;flex-wrap:wrap"><span class="cv" style="background:#16191D;color:#fff">상관분석</span><span class="cv">구간 평균 비교</span><span class="cv">추이 비교</span><span class="cv dflt">+ 직접 입력</span></span></div>
+<label class="col" style="gap:4px"><span class="lab">전처리 · 제외 조건</span><input class="f" placeholder="예: PM 후 첫 5장 제외"></label>
+<label class="col" style="gap:4px"><span class="lab">가설</span><input class="f" placeholder="없어도 저장됩니다"></label>
+</div></section>
+</div>
+
+<aside class="p"><div class="ph"><h2>불러올 수 있는 조건</h2></div>
+<div class="pb col" style="gap:12px">
+<div class="col" style="gap:6px;padding:10px;border:1px solid #EDEFF2;border-radius:6px"><span class="sm muted">Task 기본 조건 · KPI 요청에서</span><span class="row" style="gap:4px;flex-wrap:wrap"><span class="cv">E1·E2</span><span class="cv">P1</span><span class="cv">Step 15</span><span class="cv">RF Power</span></span><button class="btn sm" style="align-self:flex-start">적용</button></div>
+<div class="col" style="gap:6px;padding:10px;border:1px solid #EDEFF2;border-radius:6px"><span class="sm muted">12-18 기록 · 실제 조건</span><span class="row" style="gap:4px;flex-wrap:wrap"><span class="cv">E1</span><span class="cv">P1</span><span class="cv">Step 10·15·19</span><span class="cv">RF Power</span></span><button class="btn sm" style="align-self:flex-start">적용</button></div>
+<div class="col" style="gap:6px;padding:10px;border:1px dashed #C3C9D1;border-radius:6px"><span class="sm muted">추천 · 같은 Step에서 자주 본 센서</span><span class="row" style="gap:4px;flex-wrap:wrap"><span class="cv dflt">RF Reflected Power</span><span class="cv dflt">Vdc</span></span><span class="sm muted">누르기 전에는 저장·검색에 쓰이지 않습니다</span></div>
+<span class="sm muted">적용한 값은 출처와 함께 이 기록 버전에 고정됩니다. 나중에 KPI 조건이 바뀌어도 그대로입니다.</span>
+</div></aside>
+</div></main></div></div></div></div></section><section class="frame" id="V_Versions"><div class="ftitle"><span>활동 버전 비교 (A07)</span><a href="#top">목차</a></div><div class="fbox" style="height:520px"><div style="--h:520px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb"><a href="#V_Task">RF 영향 분석</a> › 12-18 활동</div><h1 style="margin-top:4px">버전 비교</h1></div>
+<span class="r row"><a class="btn" href="#V_Task">닫기</a><button class="btn">v1 내용으로 되돌리기</button></span></div>
+<div style="display:grid;grid-template-columns:280px minmax(0,1fr);gap:12px;align-items:start">
+<section class="p"><div class="ph"><h2>버전 <span class="n">2</span></h2><span class="r sm muted">두 개 선택</span></div>
+<label class="row" style="padding:12px 14px;border-bottom:1px solid #EDEFF2;background:#EEF4F8;align-items:flex-start"><input type="checkbox" checked style="margin-top:3px"><span class="col" style="gap:2px"><span><span class="tag tb">v2</span> 현재</span><span class="sm muted"><span class="av" title="분석가 B">B</span> B · <span class="mono">12-19 09:12</span></span><span class="sm">조건 · Step 19 추가</span></span></label>
+<label class="row" style="padding:12px 14px;align-items:flex-start;background:#EEF4F8"><input type="checkbox" checked style="margin-top:3px"><span class="col" style="gap:2px"><span><span class="tag tg">v1</span> 최초</span><span class="sm muted"><span class="av" title="분석가 A">A</span> A · <span class="mono">12-18 17:05</span></span></span></label>
+<div class="sm muted" style="padding:10px 14px;border-top:1px solid #EDEFF2">되돌려도 기존 버전은 남고 v3로 새로 저장됩니다. 작성 참여자만 할 수 있습니다.</div></section>
+<section class="p" style="overflow:hidden"><div class="ph"><h2>v1 → v2</h2><label class="r row sm" style="gap:6px"><input type="checkbox" checked>바뀐 항목만</label></div>
+<table class="t"><thead><tr><th style="width:16%">항목</th><th style="width:42%">v1 · A · 12-18 17:05</th><th style="width:42%">v2 · B · 12-19 09:12</th></tr></thead><tbody>
+<tr class=sel><td class="lab">조건 · Step</td><td>10 · 15</td><td>10 · 15 · <ins style="text-decoration:none;background:#EAF3EE;color:#2F6B55;padding:0 2px">19</ins></td></tr>
+<tr class=sel><td class="lab">본 것</td><td>Step 15에서 상관 높음</td><td>Step 15에서 <ins style="text-decoration:none;background:#EAF3EE;color:#2F6B55;padding:0 2px">RF Power와 전압 </ins>상관 높음</td></tr>
+<tr class=sel><td class="lab">근거 파일</td><td><del style="background:#FBE1DC;color:#93260F;padding:0 2px">상관분석_v1.xlsx</del></td><td><ins style="text-decoration:none;background:#EAF3EE;color:#2F6B55;padding:0 2px">상관분석.xlsx</ins></td></tr>
+</tbody></table>
+<div class="sm muted" style="padding:9px 14px;border-top:1px solid #EDEFF2">같은 항목 6개(업무일, 수행자, 한 일, 결과, 다음 할 일, 유형)는 접었습니다 · 집계에는 한 건으로 셉니다</div></section>
+</div></main></div></div></div></div></section><section class="frame" id="V_ImportMap"><div class="ftitle"><span>가져오기 1단계 · 파일·열 매핑</span><a href="#top">목차</a></div><div class="fbox" style="height:640px"><div style="--h:640px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">자료 가져오기</div><h1 style="margin-top:4px">파일 · 열 매핑</h1></div><span class="r row" style="gap:12px"><span class="row" style="gap:6px;font-size:12.5px;font-weight:600;color:#16191D"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#1D5C7A;color:#fff">1</span>파일·열 매핑</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#6B7684"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EDEFF2;color:#6B7684">2</span>원문 대조</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#6B7684"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EDEFF2;color:#6B7684">3</span>검토</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#6B7684"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EDEFF2;color:#6B7684">4</span>반영 결과</span></span></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;align-items:start">
+<div class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>파일</h2></div><div class="pb col" style="gap:10px">
+<div class="row"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg><strong>장비A_Daily.xlsx</strong><span class="r sm muted">2.4 MB</span></div>
+<div class="sm muted mono">지문 a3f9…c21 · 시트 3 · 매크로 없음</div>
+<div class="note">같은 파일을 12-10에 <b>장비A_daily_v2.xlsx</b>로 올렸습니다. <a href="#">이어서 하기</a></div>
+<div class="col" style="gap:6px"><span class="lab req">자료 종류</span><div class="seg" role="group"><button aria-pressed="false">KPI 원장</button><button aria-pressed="true">Daily</button><button aria-pressed="false">Input Sheet</button></div></div>
+</div></section>
+<section class="p"><div class="ph"><h2>시트</h2></div>
+<label class="row" style="padding:10px 14px;border-bottom:1px solid #EDEFF2;background:#EEF4F8"><input type="radio" checked name="sh"><span style="flex:1">장비A</span><span class="tag tg">가로 누적</span><span class="sm muted mono">58행</span></label>
+<label class="row" style="padding:10px 14px;border-bottom:1px solid #EDEFF2"><input type="radio" name="sh"><span style="flex:1">관제</span><span class="tag tg">세로 누적</span><span class="sm muted mono">31행</span></label>
+<label class="row" style="padding:10px 14px"><input type="radio" name="sh"><span style="flex:1">Infra</span><span class="tag tg">병합 행</span><span class="sm muted mono">12행</span></label>
+</section>
+</div>
+<section class="p" style="overflow:hidden"><div class="ph"><h2>열 의미 · 장비A</h2><span class="r sm muted">날짜가 가로로 늘어납니다 (B~H열)</span></div>
+<table class="t"><thead><tr><th style="width:12%">열</th><th style="width:40%">첫 값</th><th style="width:30%">의미</th><th style="width:18%">상태</th></tr></thead><tbody>
+<tr><td class="mono">A</td><td class="ell">41</td><td><select class="f" style="height:30px"><option>KPI No.</option></select></td><td><span class="tag tok">연결</span></td></tr>
+<tr><td class="mono">1행</td><td class="ell">12/16 · 12/18 · 12/19 …</td><td><select class="f" style="height:30px"><option>업무일 (가로)</option></select></td><td><span class="tag tok">연결</span></td></tr>
+<tr><td class="mono">B~H</td><td class="ell">RF 분석 — 데이터 추출 완료, 상관분석 중 …</td><td><select class="f" style="height:30px"><option>원문</option></select></td><td><span class="tag tok">연결</span></td></tr>
+<tr><td class="mono">I</td><td class="ell">분석가 A</td><td><select class="f" style="height:30px"><option>작성자</option></select></td><td><span class="tag tok">연결</span></td></tr>
+<tr><td class="mono">J</td><td class="ell">(메모)</td><td><select class="f" style="height:30px"><option>무시</option></select></td><td><span class="tag tg">무시</span></td></tr>
+</tbody></table>
+<div class="col" style="gap:8px;padding:12px 14px;border-top:1px solid #EDEFF2">
+<div class="warn">연도가 없는 날짜 3개(11/18 등)는 추정하지 않고 검토에서 확인합니다.</div>
+<div class="row"><span class="sm muted">원본은 바꾸지 않고 사본과 위치만 보관합니다</span><span class="r row"><button class="btn">취소</button><a class="btn pri" href="#V_Import">원문 대조</a></span></div></div>
+</section></div></main></div></div></div></div></section><section class="frame" id="V_ImportDone"><div class="ftitle"><span>가져오기 4단계 · 반영 결과</span><a href="#top">목차</a></div><div class="fbox" style="height:600px"><div style="--h:600px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">자료 가져오기 › 장비A_Daily.xlsx</div><h1 style="margin-top:4px">반영 결과</h1></div><span class="r row" style="gap:12px"><span class="row" style="gap:6px;font-size:12.5px;;color:#16191D"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span>파일·열 매핑</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#16191D"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span>원문 대조</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;;color:#16191D"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#EAF3EE;color:#2F6B55"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></span>검토</span><span class="muted">—</span><span class="row" style="gap:6px;font-size:12.5px;font-weight:600;color:#16191D"><span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:#1D5C7A;color:#fff">4</span>반영 결과</span></span></div>
+<section class="p row" style="gap:0;align-items:stretch"><div class="col" style="gap:2px;padding:12px 16px;border-right:1px solid #EDEFF2;flex:1"><span class="sm muted">분할 후보</span><span class="mono" style="font-size:22px;font-weight:500;">31</span></div><div class="col" style="gap:2px;padding:12px 16px;border-right:1px solid #EDEFF2;flex:1"><span class="sm muted">새 활동</span><span class="mono" style="font-size:22px;font-weight:500;">18</span></div><div class="col" style="gap:2px;padding:12px 16px;border-right:1px solid #EDEFF2;flex:1"><span class="sm muted">정정 (새 버전)</span><span class="mono" style="font-size:22px;font-weight:500;">2</span></div><div class="col" style="gap:2px;padding:12px 16px;border-right:1px solid #EDEFF2;flex:1"><span class="sm muted">반복 제외</span><span class="mono" style="font-size:22px;font-weight:500;">7</span></div><div class="col" style="gap:2px;padding:12px 16px;border-right:1px solid #EDEFF2;flex:1"><span class="sm muted">보류</span><span class="mono" style="font-size:22px;font-weight:500;color:#7A4108">3</span></div><div class="col" style="gap:2px;padding:12px 16px;flex:1"><span class="sm muted">실패</span><span class="mono" style="font-size:22px;font-weight:500;color:#93260F">1</span></div></section>
+<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:start">
+<section class="p" style="overflow:hidden"><div class="ph"><h2>남은 일 <span class="n">4</span></h2></div>
+<table class="t"><thead><tr><th style="width:20%">원문</th><th style="width:44%">사유</th><th style="width:16%">상태</th><th style="width:20%"></th></tr></thead><tbody>
+<tr><td class="mono">장비B!A9</td><td>#41이 원장과 다른 시트</td><td><span class="tag tw">보류</span></td><td><a class="btn sm" href="#V_Import">검토</a></td></tr>
+<tr><td class="mono">장비A!C21</td><td>연도 없는 날짜</td><td><span class="tag tw">보류</span></td><td><a class="btn sm" href="#V_Import">검토</a></td></tr>
+<tr><td class="mono">Infra!B4</td><td>번호 공란 · 일반 업무 후보</td><td><span class="tag tw">보류</span></td><td><a class="btn sm" href="#V_Import">검토</a></td></tr>
+<tr><td class="mono">장비A!E30</td><td>셀을 읽지 못함 (수식 오류)</td><td><span class="tag tr">실패</span></td><td><button class="btn sm">다시 시도</button></td></tr>
+</tbody></table>
+<div class="sm muted" style="padding:9px 14px;border-top:1px solid #EDEFF2">다시 시도해도 이미 확정된 조각은 새로 만들지 않습니다</div></section>
+<div class="col" style="gap:12px">
+<section class="p"><div class="ph"><h2>반영된 활동</h2><a class="r sm" href="#V_Search">검색에서 보기</a></div>
+<div class="col" style="gap:0">
+<a href="#V_Task" class="row" style="padding:9px 14px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">12-18</span><span style="flex:1">RF 영향 분석 · 상관분석 완료</span><span class="tag tok">새 활동</span></a>
+<a href="#V_Task" class="row" style="padding:9px 14px;border-bottom:1px solid #EDEFF2;color:#16191D"><span class="mono sm muted">12-16</span><span style="flex:1">RF 영향 분석 · 추출 완료</span><span class="tag tb">정정 v2</span></a>
+<a href="#" class="row" style="padding:9px 14px;color:#16191D"><span class="mono sm muted">12-15</span><span style="flex:1">Daily Check · 정상</span><span class="tag tok">새 활동</span></a></div></section>
+<section class="p"><div class="pb" style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px 10px;font-size:12.5px">
+<span class="lab">반영자</span><span>분석가 A · <span class="mono">12-21 10:20</span></span><span class="lab">파서</span><span class="mono">daily-h 1.2</span><span class="lab">원본</span><span class="mono">a3f9…c21 · 셀 24</span></div></section>
+</div></div></main></div></div></div></div></section><section class="frame" id="V_InputSheet"><div class="ftitle"><span>Input Sheet 후보 확인 (I05)</span><a href="#top">목차</a></div><div class="fbox" style="height:480px"><div style="--h:480px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">A</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">분석가 A</strong><span class="sm muted">작성자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"><a href="#V_Write" class="btn pri"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>새 기록</a></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb"><a href="#V_Kpi">#41 전압 이상 원인 확인</a> › Input Sheet</div><h1 style="margin-top:4px">Input_41.xlsx 후보 확인</h1></div>
+<span class="r sm muted">반영한 값만 KPI에 들어갑니다 · 거절하면 기존 값이 유지됩니다</span></div>
+<section class="p" style="overflow:hidden">
+<table class="t"><thead><tr><th style="width:12%">항목</th><th style="width:24%">현재 KPI</th><th style="width:30%">Input Sheet 후보</th><th style="width:12%">원본 위치</th><th style="width:22%"></th></tr></thead><tbody>
+<tr><td class="lab">요청 배경</td><td><span class="muted">비어 있음</span></td><td>Step 15 구간 전압 간헐 상승 원인 확인</td><td class="mono sm muted">B4</td><td><span class="row" style="gap:4px"><button class="btn sm">거절</button><button class="btn sm pri">반영</button></span></td></tr>
+<tr><td class="lab">범위</td><td>E1·E2, 최근 3개월</td><td>E1·E2, 2026-09~11</td><td class="mono sm muted">B6</td><td><span class="row" style="gap:4px"><button class="btn sm">거절</button><button class="btn sm pri">반영</button></span></td></tr>
+<tr><td class="lab">Step</td><td><span class="cv">15</span></td><td><span class="cv">15</span><span class="cv" style="background:#FDE7C2;color:#7A4108">19</span> <span class="sm" style="color:#7A4108">기존과 다름</span></td><td class="mono sm muted">D9</td><td><span class="row" style="gap:4px"><button class="btn sm">거절</button><button class="btn sm pri">반영</button></span></td></tr>
+<tr><td class="lab">Sensor</td><td><span class="cv">RF Power</span></td><td><span class="cv">RF Power</span></td><td class="mono sm muted">D10</td><td><span class="tag tok">같음</span></td></tr>
+<tr><td class="lab">고객 담당자</td><td><span class="muted">—</span></td><td><span class="muted">읽지 못함</span></td><td class="mono sm muted">B12</td><td><button class="btn sm">직접 입력</button></td></tr>
+</tbody></table>
+<div class="row" style="padding:10px 14px;border-top:1px solid #EDEFF2"><span class="sm muted">반영해도 이미 저장된 활동의 조건은 바뀌지 않습니다</span><span class="r row"><button class="btn">나중에</button><button class="btn pri">반영한 2개 저장</button></span></div>
+</section></main></div></div></div></div></section><section class="frame" id="V_Admin2"><div class="ftitle"><span>관리 · 자료 범위 · 데이터 점검</span><a href="#top">목차</a></div><div class="fbox" style="height:700px"><div style="--h:700px"><div class="app"><aside class="sb" aria-label="주 메뉴">
+<div class="logo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2B8CB3" stroke-width="2.4" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>DeepFlow</div>
+<nav class="nav" aria-label="메뉴"><a href="#V_Home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>홈</a><a href="#V_Daily"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>Daily<span class="c mono">12-21</span></a><a href="#V_Kpis"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>KPI 현황</a><a href="#V_Search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>분석 이력 검색</a><a href="#V_History"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>기간별 이력</a><a href="#V_Import"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>자료 가져오기<span class="c warn" title="검토 대기">3</span></a><a href="#V_Manage" class="on" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>관리</a></nav>
+<div style="margin-top:auto;padding:12px 16px;border-top:1px solid #E2E6EC;display:flex;align-items:center;gap:10px"><span class="av" style="width:28px;height:28px;font-size:12px">M</span><span style="display:flex;flex-direction:column;line-height:1.35"><strong style="font-size:13px">관리자 M</strong><span class="sm muted">관리자</span></span></div>
+</aside><div class="main"><header class="top">
+<button class="area" aria-haspopup="listbox"><span>업무 영역</span>장비 A<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<label class="gs"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">검색</span><input placeholder="활동 · KPI · Task 검색"><span class="kbd">/</span></label>
+<div class="me"></div>
+</header><main class="pg">
+<div class="row"><div><div class="crumb">관리</div><h1 style="margin-top:4px">자료 범위와 점검</h1></div></div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start">
+<section class="p" style="overflow:hidden">
+<div class="tabs" role="tablist"><button role="tab" aria-selected="false">계정</button><button role="tab" aria-selected="true">자료 범위</button><button role="tab" aria-selected="false">임시 기준정보</button><button role="tab" aria-selected="false">감사 기록</button><button role="tab" aria-selected="false">데이터 점검</button></div>
+<table class="t"><thead><tr><th style="width:38%">범위</th><th style="width:16%">사람</th><th style="width:16%">KPI</th><th style="width:30%">반출</th></tr></thead><tbody>
+<tr class="sel"><td style="font-weight:600">장비 A 팀</td><td class="mono">5</td><td class="mono">4</td><td class="row" style="gap:6px"><span style="display:inline-block;width:30px;height:18px;border-radius:9px;background:#D5DAE0;position:relative"><span style="position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span><span class="sm muted">승인 전 · 꺼짐</span></td></tr>
+<tr><td>장비 B 팀</td><td class="mono">3</td><td class="mono">2</td><td class="row" style="gap:6px"><span style="display:inline-block;width:30px;height:18px;border-radius:9px;background:#D5DAE0;position:relative"><span style="position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span><span class="sm muted">꺼짐</span></td></tr>
+<tr><td>Infra</td><td class="mono">2</td><td class="mono">0</td><td class="row" style="gap:6px"><span style="display:inline-block;width:30px;height:18px;border-radius:9px;background:#1D5C7A;position:relative"><span style="position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span><span class="sm muted">허용</span></td></tr>
+</tbody></table>
+<div class="ph" style="border-top:1px solid #EDEFF2"><h2>장비 A 팀 · 사람</h2><button class="btn sm r"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>추가</button></div>
+<table class="t"><tbody>
+<tr><td><span class="av" title="분석가 A">A</span> 분석가 A</td><td class="sm muted">작성자</td><td class="row sm" style="gap:6px"><span style="display:inline-block;width:30px;height:18px;border-radius:9px;background:#1D5C7A;position:relative"><span style="position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span>내려받기</td></tr>
+<tr><td><span class="av" title="분석가 B">B</span> 분석가 B</td><td class="sm muted">작성자</td><td class="row sm" style="gap:6px"><span style="display:inline-block;width:30px;height:18px;border-radius:9px;background:#D5DAE0;position:relative"><span style="position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span>내려받기</td></tr>
+<tr><td><span class="av" title="조회자 V">V</span> 조회자 V</td><td class="sm muted">조회자</td><td class="row sm" style="gap:6px"><span style="display:inline-block;width:30px;height:18px;border-radius:9px;background:#D5DAE0;position:relative"><span style="position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span>내려받기</td></tr>
+</tbody></table>
+<div class="sm muted" style="padding:9px 14px;border-top:1px solid #EDEFF2">범위와 사람 둘 다 허용해야 내려받을 수 있습니다</div>
+</section>
+
+<section class="p"><div class="ph"><h2>데이터 점검 · 활동 추적</h2></div>
+<div class="pb col" style="gap:10px">
+<div class="row"><input class="f mono" value="A-1042" style="width:160px"><button class="btn">추적</button><span class="r sm muted">관리자만 · 내려받기 없음</span></div>
+<div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">활동</span><span style="flex:1">A-1042 · 현재 <span class='tag tb'>v2</span> / 2개</span><span class="sm muted"></span></div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">소속</span><span style="flex:1">장비 A › #41 › RF 영향 분석</span><span class="sm muted">범위 · 장비 A 팀</span></div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">업무일</span><span style="flex:1">2026-12-18</span><span class="sm muted">웹 입력</span></div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">작성</span><span style="flex:1">최초 A · 최종 B · 수행 A</span><span class="sm muted"></span></div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">조건 그룹</span><span style="flex:1">E1 · P1 · Step 10·15·19 · RF Power</span><span class="sm muted">v2 직접 입력</span></div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">근거</span><span style="flex:1">상관분석.xlsx v1</span><span class="sm muted">파일 지문 확인</span></div>
+<div class="row" style="padding:8px 0;border-bottom:1px solid #EDEFF2;align-items:flex-start"><span class="lab" style="width:84px;flex:0 0 84px">원문</span><span style="flex:1">장비A!C8 (12/18)</span><span class="sm muted">이관 배치 J-07</span></div>
+</div>
+<div class="note">출처를 알 수 없는 값과 "기록 안 함"으로 확인된 값을 구분해 표시합니다.</div>
+</div></section>
+</div></main></div></div></div></div></section>
+</body></html>

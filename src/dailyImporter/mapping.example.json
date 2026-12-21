@@ -1,0 +1,10 @@
+{
+  "sheets": {
+    "장비A": {"day":"A","text":"B","no":"C","author":"D","first":2},
+    "관제": {"layout":"horizontal","date_row":1,"no":"A","first_col":"B","first":2},
+    "안내": {"skip":true}
+  },
+  "ledger": {
+    "KPI": {"no":"A","sheet":"B","start":"C","title":"D","end":"E","result":"F","first":2}
+  }
+}
