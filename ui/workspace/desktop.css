@@ -1,0 +1,79 @@
+/* Desktop workspace */
+@media (min-width: 960px) {
+  body{--m:#56627c;--b:#dfe4ef;--teal:#5145ce}
+  header a.btn,main a.btn{text-decoration:none;color:#404966;font-weight:600;display:inline-flex;align-items:center}
+  header a.btn:hover,main a.btn:hover{background:#f2f1ff;border-color:#c9c4ff;color:var(--teal)}
+  header .avatar.c2{background:#efedff;color:#5145ce}
+  .group{color:#65718a}
+  main :is(button,input,textarea,select,a):focus-visible,header a:focus-visible{outline:3px solid #7669e5;outline-offset:2px}
+  main :is(button,input,select,textarea){scroll-margin-block:100px}
+  main .pageTitle h1{font-size:26px}
+  .pageTitle+.panel{margin-top:18px}
+  main .btn,main .pri,dialog .btn,dialog .pri{min-height:38px;font-weight:600}
+  main button:disabled,dialog button:disabled{background:#eef0f6;color:#626c82;cursor:not-allowed;box-shadow:none;border-color:#e1e5ee}
+  #liveHomeShortcuts .homeShortcuts{gap:16px;margin:22px 0}
+  #liveHomeShortcuts button{padding:19px 20px;gap:12px;border-radius:14px;font-size:14px;color:#384463}
+  #liveHomeShortcuts strong{font-size:25px;font-variant-numeric:tabular-nums;color:#202742}
+  #liveHomeShortcuts strong small{margin-left:4px;font-size:13px}
+  #liveHomeShortcuts button>svg{color:#8591aa}
+  .shortcutIcon{display:grid;place-items:center;background:#eeecff;color:#5349d6;width:40px;height:40px;border-radius:12px}
+  .shortcutIcon svg{width:21px;height:21px}
+  .homeShortcuts button:nth-child(2) .shortcutIcon{background:#fff2dc;color:#985600}
+  .homeShortcuts button:nth-child(3) .shortcutIcon{background:#ddf6f0;color:#08725e}
+  #homeWork{padding:24px 28px}
+  #homeWork .dailyMeter{font-size:14px;margin-top:18px}
+  .dailyMeter span{font-weight:650;color:var(--teal)}
+  main progress{appearance:none;border:0;border-radius:6px;overflow:hidden;background:#e9edf7}
+  main progress::-webkit-progress-bar{background:#e9edf7}
+  main progress::-webkit-progress-value{background:#6255e4;border-radius:6px}
+  #homeWork h3{font-size:14px;margin:20px 0 10px;color:#505970}
+  .homeDailyRow{padding:15px 6px}
+  .homeDailyRow:hover{background:#f9faff}
+  .homeDailyRow .name{font-size:15px}
+  .homeDailyRow .btn{color:var(--teal);min-width:108px;background:#f5f4ff;border-color:#dedaff}
+  .homeDailyRow .btn:hover{background:#eae7ff}
+  #homeWork summary{cursor:pointer;color:var(--teal);font-weight:600}
+  #kpiRegistry{background:transparent;box-shadow:none;border:none;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  #kpiRegistry>h2{grid-column:1/-1;font-size:15px;color:#505970}
+  #kpiRegistry .kpiCard{margin:0;padding:20px;background:white;border:1px solid var(--b);border-radius:14px;min-width:0;overflow-wrap:anywhere}
+  #kpiRegistry .kpiCard:only-of-type{grid-column:1/-1}
+  .kpiCard h3{font-size:16px}
+  .kpiCard ul{padding:0;list-style:none}
+  .kpiCard li{padding:7px 0;border-top:1px solid #edf0f6}
+  .kpiCard .btn{font-size:12px;padding:6px 10px;min-height:33px}
+  .kpiProgress{margin:15px 0;font-size:13px}
+  .kpiProgress progress{height:8px}
+  .taskBadge{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:600;background:#eef1f6;color:#4b566c}
+  .taskBadge:before{content:"";width:6px;height:6px;flex:none;border-radius:50%;background:currentColor}
+  .taskBadge.state1{background:#eeecff;color:#5144c8}
+  .taskBadge.state2{background:#fff1d8;color:#905000}
+  .taskBadge.state3{background:#e2f7ef;color:#126b56}
+  .taskFilters{gap:12px 18px}
+  .taskFilters :is(select,input){height:40px}
+  .taskFilters label{color:#48536d;font-size:13px}
+  #workspaceTasks h2{margin:24px 0 12px;font-size:16px}
+  #workspaceTasks .tasks td:last-child br{display:none}
+  #workspaceTasks .tasks td:last-child small{margin-left:10px}
+  #workspaceTasks .tasks .name{color:#312e79;font-size:14px}
+  #workspaceTasks .tasks tr:hover td{background:#f7f7ff}
+  body[data-page="1"] .pageTitle+.row{margin:12px 0 8px;justify-content:start}
+  body[data-page="1"] .week{margin:8px 0 18px;padding:5px}
+  body[data-page="1"] .week button{padding:9px 5px}
+  body[data-page="1"] .tools{margin:16px 0 10px}
+  #dailyError{display:block;color:#a51e37;margin:4px 0;font-weight:600}
+  .entry [aria-invalid=true]{border-color:#b63c54;background:#fff8f8;outline-color:#bc3d50}
+  .entry td:last-child .btn{min-height:32px;width:100%;margin-bottom:5px;justify-content:center;padding:6px}
+  .entry td:last-child .saveRow{background:#5448d8;color:white;border-color:#5448d8}
+  .entry td:last-child .saveRow:hover{background:#4035b2}
+  .entry tr:focus-within td:first-child{box-shadow:inset 3px 0 #6255e4}
+  .entry textarea{min-height:90px;line-height:1.6}
+  .entry :is(input[type="checkbox"],select){cursor:pointer}
+  .entry input[type="checkbox"]{accent-color:var(--teal);width:17px;height:17px}
+  .dailyReuse{gap:4px 8px}
+  .dailyReuse button{padding:5px}
+  .sheetwrap+footer{padding:11px 16px}
+  .draftHint{display:block;margin:9px 2px;color:#56627c}
+  #approvedPanel:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+  dialog{border-radius:16px}
+  dialog::backdrop{background:#151b354f}
+}

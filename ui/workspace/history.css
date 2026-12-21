@@ -1,0 +1,23 @@
+.historyView .caseTabs{display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+.historyView .caseTabs button{justify-content:center;padding:11px 3px}
+.ruleBox{display:flex;align-items:center;gap:10px;padding:14px 16px;background:#eeedff;color:#393568;margin:12px 0 16px;border-radius:10px}
+.ruleBox strong,.ruleBox svg{color:var(--teal);flex-shrink:0}
+.historyLayout{display:grid;grid-template-columns:minmax(350px,37%) minmax(0,1fr);gap:16px;align-items:start}
+.historyView .panel{padding:18px;min-width:0}
+.historyView .seg{width:100%;display:flex}.historyView .seg button{flex:1;justify-content:center}
+.historyView .origin{width:100%;display:grid;grid-template-columns:64px 1fr 64px;align-items:center;gap:6px;text-align:left;padding:12px 6px;border-radius:0;border-bottom:1px solid var(--b);font-weight:400;line-height:1.5}
+.origin b{font-weight:550}.origin span,.origin small{font-size:12px;color:var(--m)}
+.origin small,.origin span:last-child{text-align:right}.historyView .cap{padding-block:10px;margin-top:8px}
+.historyView .origin.on,.historyView .origin:hover:not(.cap){background:#f2f1ff;color:#473bc6}
+.historyView .origin.on small{color:#473bc6;font-weight:bold}
+.outcome{min-width:0}.historyView .tasks td,.historyView .tasks th{padding:10px 6px;text-align:left;width:auto;min-width:0;white-space:normal}
+.historyView .tasks tr.selected td{background:#f2f1ff}
+.historyView .tasks button{padding:0;white-space:nowrap}
+.trace{background:#e8f7f4;color:#126457;padding:10px 12px;border-radius:8px;margin:12px 0 0;font-weight:600}
+.histGroup{padding:13px 0 4px}.histGroup+.histGroup{border-top:1px solid var(--b);margin-top:6px}
+.histFields{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}
+.datum{display:grid;padding:4px 7px;min-width:70px;flex:auto}.datum b{font-weight:550}
+.historyView .match{border-radius:6px;background:#d2f5ea;color:#075e4f;box-shadow:inset 0 0 0 1px #85d6bc}
+.historyView .match small{color:#075e4f}
+@media(max-width:940px){.historyLayout{grid-template-columns:1fr}.historyView .origin{padding:6px;grid-template-columns:72px 1fr 70px}.historyView .caseTabs button{white-space:normal;font-size:12px}.ruleBox{align-items:start;flex-wrap:wrap}}
+@media(max-width:620px){.historyView .tasks thead{display:none}.historyView .tasks tr{display:block;border-bottom:1px solid var(--b)}.historyView .tasks td{display:flex;justify-content:space-between;gap:8px;padding:4px 8px;border:none;width:100%!important}.historyView .tasks td:before{content:attr(data-label);color:var(--m);flex-shrink:0}.historyView .panel{padding:12px}.historyView .between{flex-wrap:wrap}.historyView .caseTabs button{font-size:11px;padding:7px 1px}}

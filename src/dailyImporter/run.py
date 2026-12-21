@@ -7,14 +7,21 @@ from email.policy import default
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 import patterns
+from accounts import Accounts, require
+from backups import Backups
 from store import (
-    connect, upload, decide, preview, resplit, dump, save_workspace_records,
-    workspace_history, workspace_record_versions, revise_workspace_record, list_kpis, add_kpi, add_kpi_task, list_workspace_tasks,
-    management_history, save_task_management, save_kpi_management,
+    connect, upload, decide, preview, resplit, dump,
+    workspace_history, workspace_record_versions, list_kpis, list_workspace_tasks,
+    management_history,
 )
 
 
 WORKSPACE = Path(__file__).resolve().parents[2] / "ui" / "DeepFlow_v5.html"
+ASSETS = {
+    "workspace/" + file.name: file
+    for file in (WORKSPACE.parent / "workspace").iterdir()
+    if file.suffix in (".css", ".js") and file.is_file() and not file.is_symlink()
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -29,6 +36,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
+        if getattr(self, "new_cookie", None):
+            self.send_header("Set-Cookie", f"{accounts.cookie}={self.new_cookie}; Path=/{token}/; HttpOnly; SameSite=Strict")
         self.end_headers()
         self.wfile.write(b)
 
@@ -48,20 +57,65 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply("{}", status=403)
         action = path.path.split("/")[-1]
         try:
+            sid, user, nonce = accounts.session(self.headers)
+            pages = ("workspace", "demo", "account", "")
+            asset = ASSETS.get(path.path[len(token)+2:])
+            if not post and asset:
+                kind = "text/css" if asset.suffix == ".css" else "text/javascript"
+                return self.reply(asset.read_text(encoding="utf8"), kind)
+            if post and action == "account":
+                size = int(self.headers.get("Content-Length", "0"))
+                require(0 < size <= 1024 * 1024)
+                data = json.loads(self.rfile.read(size))
+                op = data["action"]
+                if op == "login":
+                    self.new_cookie = accounts.login(data)
+                    accounts.sessions.pop(sid,None)
+                elif op == "setup":
+                    accounts.manage(None,data)
+                    self.new_cookie = accounts.login(data)
+                else:
+                    require(user and self.headers.get("X-DeepFlow") == nonce)
+                    if op == "logout":
+                        accounts.sessions.pop(sid,None)
+                    else:
+                        accounts.manage(user,data)
+                return self.reply("{}")
+            if not post and action in pages:
+                if not user or user["temporary"] or action == "account":
+                    source = Path(__file__).with_name("account.html")
+                elif action in ("workspace","demo"):
+                    source = WORKSPACE
+                else:
+                    require(user["role"] == "관리자")
+                    source = Path(__file__).with_name("review.html")
+                context = dump(dict(user=user, setup=accounts.setup(), nonce=nonce)).replace("<", r"\u003c")
+                script = "<script>window.dfSession=" + context + ";</script><script src='session.js'></script>"
+                html = source.read_text(encoding="utf8")
+                if source == WORKSPACE:
+                    html = html.replace("<!--session-->", script if action == "workspace" else "")
+                else:
+                    html = html.replace("<script>",script+"<script>",1)
+                return self.reply(html,"text/html")
+            if not post and action == "session.js":
+                return self.reply(Path(__file__).with_name("session.js").read_text(encoding="utf8"),"text/javascript")
+            if not user or user["temporary"]:
+                return self.reply(dump({"error":"로그인이 필요합니다."}),status=401)
+            if action != "report":
+                require(self.headers.get("X-DeepFlow") == nonce)
+            if action in ("upload","split","save","jobs","patterns","data","daily","report","directory",
+                          "backups","backup-preview","backup-restore"):
+                require(user["role"] == "관리자")
             if not post:
-                if action == "workspace" and WORKSPACE.is_file():
-                    return self.reply(WORKSPACE.read_text(encoding="utf8"), "text/html")
-                if not action:
-                    return self.reply(
-                        Path(__file__)
-                        .with_name("review.html")
-                        .read_text(encoding="utf8"),
-                        "text/html",
-                    )
-                if action == "kpis":
+                if action == "backups":
+                    result = backups.listing()
+                elif action == "directory":
+                    result = accounts.directory(user)
+                elif action == "kpis":
                     result = list_kpis(db)
                 elif action == "management-history":
                     query = parse_qs(path.query)
+                    accounts.visible(user, query["kind"][0], query["id"][0])
                     result = management_history(db, query["kind"][0], query["id"][0])
                 elif action == "workspace-tasks":
                     result = list_workspace_tasks(db)
@@ -82,6 +136,7 @@ class Handler(BaseHTTPRequestHandler):
                     report=patterns.original(db,int(parse_qs(path.query)["b"][0]))
                     return self.reply(patterns.html(report),"text/html")
                 elif action == "workspace-versions":
+                    accounts.record(user, int(parse_qs(path.query)["id"][0]))
                     result = workspace_record_versions(db, int(parse_qs(path.query)["id"][0]))
                 elif action == "workspace-history":
                     result = workspace_history(db, parse_qs(path.query).get("date", [None])[0])
@@ -96,10 +151,20 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("경로 확인")
             else:
                 n = int(self.headers.get("Content-Length", "0"))
-                if n > 80 * 1024**2:
+                if n < 0 or n > 80 * 1024**2:
                     raise ValueError("요청은 합계 80MB 미만으로 나눠 주세요.")
                 body = self.rfile.read(n)
-                if action == "upload":
+                if action == "backups":
+                    result = backups.create()
+                elif action == "backup-preview":
+                    result = backups.preview(json.loads(body)["name"])
+                elif action == "backup-restore":
+                    data = json.loads(body)
+                    if data.get("confirmation") != "복구":
+                        raise ValueError("복구 확인 문구를 입력하세요.")
+                    result = backups.restore(data["name"])
+                    accounts.sessions.clear()
+                elif action == "upload":
                     msg = BytesParser(policy=default).parsebytes(
                         (
                             "Content-Type: " + self.headers["Content-Type"] + "\r\n\r\n"
@@ -130,25 +195,19 @@ class Handler(BaseHTTPRequestHandler):
                         parts["master"].get_payload(decode=True) if "master" in parts else b"",
                         cfg,
                     )
-                elif action == "kpis":
-                    result = add_kpi(db, json.loads(body))
-                elif action == "task-management":
-                    result = save_task_management(db, json.loads(body))
-                elif action == "kpi-management":
-                    result = save_kpi_management(db, json.loads(body))
-                elif action == "kpi-tasks":
-                    result = add_kpi_task(db, json.loads(body))
-                elif action == "workspace-revise":
-                    result = revise_workspace_record(db, json.loads(body))
-                elif action == "workspace-records":
-                    result = save_workspace_records(db, json.loads(body))
+                elif action in ("kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records"):
+                    result = accounts.write(user,action,json.loads(body))
                 elif action == "save":
-                    result = decide(db, json.loads(body))
+                    result = decide(db, dict(json.loads(body), reviewer=user["name"]))
                 elif action == "split":
-                    result = resplit(db, json.loads(body))
+                    result = resplit(db, dict(json.loads(body), reviewer=user["name"]))
                 else:
                     raise ValueError("경로 확인")
+            if not post and action in ("kpis","workspace-history","workspace-tasks"):
+                result = accounts.scope(user,result,action)
             self.reply(dump(result))
+        except PermissionError:
+            self.reply(dump({"error":"권한이 없거나 세션이 변경됐어요. 로그인과 업무 참여 여부를 확인하세요."}),status=403)
         except Exception as e:
             self.reply(dump({"error": str(e) or type(e).__name__}), status=400)
 
@@ -165,6 +224,8 @@ if __name__ == "__main__":
         "demo.sqlite3" if args.demo else "deepflow.sqlite3"
     )
     db = connect(path)
+    accounts = Accounts(db)
+    backups = Backups(db, path)
     if args.demo:
         from demo import varied
 

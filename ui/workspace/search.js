@@ -1,0 +1,27 @@
+const defaults=clone(search)
+function demoLink(page,label){
+  return '<a class="btn" href="demo#'+page+'" target="_blank" rel="noopener">'+esc(label)+' ↗</a>';
+}
+function favorites(){
+  if(!connectedWorkspace) return workspace();
+  return title('즐겨찾기','이 브라우저에 저장한 검색 조건으로 실제 기록을 다시 찾습니다.',
+    demoLink('favorites','업무 즐겨찾기 데모')) + savedView();
+}
+
+function explore(){let s=search
+return title('분석 탐색','실제 적용 조건과 관찰 결과를 나눠서 검색할 수 있어요.',B('검색 저장','saveQuery()','btn')+(connectedWorkspace ? demoLink('explore','비교 데모') : B(ic('compare')+'비교 <span id="cnt">'+pick.size+'</span>','compare()','pri')))+`<div class="panel top"><div class="row">${seg(['전체','적용 조건','결과'],s.scope,'search.scope=@;render()')}<input style="flex:1;min-width:180px" id="query" value="${esc(s.q)}" placeholder="RF Power, Step 15, #41" oninput="search.q=this.value;results()">${B('초기화','search=clone(defaults);pick.clear();render()','btn')}</div><div class="row sp"><select aria-label="비교 유형" onchange="search.mode=+this.value;results()"><option value="-1">모든 분석 유형</option>${opts(modes,s.mode)}</select>${['unit','recipe','step','sensor','start','end'].map((k,i)=>`<input aria-label="${k}" style="flex:1;min-width:95px" type="${i>3?'date':'text'}" value="${esc(s[k])}" placeholder="${['호기 E1, E2','Recipe','Step','Sensor'][i]}" oninput="search.${k}=this.value;results()">`).join('')}</div><div class="row sp"><small>추천 검색</small>${['RF Power','Pressure','Step 15'].map(n=>B(n,"search.q='"+n+"';render()",'tag')).join('')}${connectedWorkspace?'':B('선택 해제','pick.clear();results()','link')}</div></div>${connectedWorkspace ? approvedPanel() : `<div class="between tools"><h2 id="found"></h2>${seg(['활동별','업무별'],+groups,'groups=!!@;render()')}</div><div id="matches"></div>`}`}
+function matches(o){let s=search,c=o.c,low=v=>v.trim().toLowerCase()
+if(s.start&&o.d<s.start||s.end&&o.d>s.end||s.mode>=0&&c?.mode!=s.mode||s.scope===1&&!c)return false
+if(![s.unit,s.recipe,'',s.step,s.sensor].every((x,i)=>!x||c&&x.split(',').every(y=>[low(c.a[i]),...(c.mode?[low(c.b[i])]:[])].includes(low(y)))))return false
+let r=o.result+' '+o.memo,cond=c?conditionText(c):'',txt=s.scope===1?cond:s.scope===2?r:[name(o.t),kpis[T[o.t].k],o.what,r,o.method,o.who,cond].join(' ')
+return low(s.q).split(/\s+/).every(y=>low(txt).includes(y))}
+function results(){if(connectedWorkspace)return displayApproved();let a=L.filter(matches);$('#cnt').textContent=pick.size;$('#found').textContent='일치 활동 '+a.length+'건'
+let item=o=>`<div class="flex"><input type="checkbox" aria-label="비교 선택" ${pick.has(o.id)?'checked':''} onchange="check(pick,'${o.id}',this.checked);document.querySelector('#cnt').textContent=pick.size"><section style="flex:1">${logRow(o)}</section>${I('right',"showLog('"+o.id+"')",'기록 보기')}</div>`
+$('#matches').innerHTML='<div class="panel">'+(!a.length?empty('조건에 맞는 기록이 없어요. 호기와 센서 필터는 정확한 값으로 입력해 주세요.'):groups?[...new Set(a.map(x=>x.t))].map(t=>'<details open class="sp"><summary>'+esc(name(t))+' · '+a.filter(o=>o.t==t).length+'건</summary>'+a.filter(o=>o.t==t).map(item).join('')+'</details>').join(''):a.map(item).join(''))+'</div>'}
+function saveQuery(){modal('검색 저장','<label class="top">검색 이름<input id="qn" value="'+esc(search.q)+'"></label>',B('즐겨찾기에 저장','keepQuery()','pri'))}
+function keepQuery(){let n=$('#qn').value.trim();if(!n)return $('#err').textContent='이름을 입력하세요.';db.saved.push({n,s:clone(search)});save();dlg.close();msg('즐겨찾기에 저장했어요.')}
+function savedView(){return '<div class="panel top"><h3>저장한 검색</h3><div class="row sp">'+(db.saved.map((x,i)=>B(esc(x.n),'search=clone(db.saved['+i+'].s);go(4)','btn')).join('')||'<small>분석 탐색에서 자주 쓰는 조건을 저장하세요.</small>')+'</div></div>'}
+function compare(diff=false){let a=L.filter(x=>pick.has(x.id));if(a.length<2)return msg('비교할 활동을 두 건 이상 선택하세요.')
+let rows=['업무','유형',...fields,'분석 방법','결과','메모'].map((n,i)=>{let vs=a.map(o=>[name(o.t),o.c?modes[o.c.mode]:'—',...fields.map((f,j)=>value(o.c,j)),o.method,o.result,o.memo][i]||'—'),changed=new Set(vs).size>1;return diff&&!changed?'':`<tr class="${changed?'changed':''}"><th>${n}</th>${vs.map(v=>'<td>'+esc(v)+'</td>').join('')}</tr>`}).join('')
+modal('분석 이력 비교 · '+a.length+'건','<label class="top"><input type="checkbox" '+(diff?'checked':'')+' onchange="compare(this.checked)"> 차이점만 표시</label><div class="scroll sp"><table class="compare"><tr><th>기록일</th>'+a.map(x=>'<th>'+x.d+'</th>').join('')+'</tr>'+rows+'</table></div>'+(!rows?empty('비교 항목이 동일합니다.'):'')+empty('강조된 행은 값이 달라요. 수치 해석 전에 기간, 단위와 전처리 방법을 확인하세요.'));dlg.style.width='min(940px,96vw)'}
+dlg.addEventListener('close',()=>dlg.style.width='')

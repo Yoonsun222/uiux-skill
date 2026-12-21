@@ -1,0 +1,32 @@
+// Keep SQLite HTTP contracts separate from DOM rendering.
+const workspaceApi = (() => {
+  const get = url => fetch(url, {cache:'no-store'});
+  const post = (url, value) => fetch(url, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(value)
+  });
+  return {
+    create: (isTask, data) => post(isTask ? 'kpi-tasks' : 'kpis', data),
+    manage: (endpoint, data) => post(endpoint, data),
+    changes: (kind, id) => get('management-history?kind=' + kind + '&id=' + encodeURIComponent(id)),
+    backup: (path, data) => data ? post(path, data) : get(path),
+    tasks: () => get('workspace-tasks'),
+    kpis: () => get('kpis'),
+    history: date => get('workspace-history' + (date ? '?date=' + encodeURIComponent(date) : '')),
+    versions: id => get('workspace-versions?id=' + id),
+    revise: (id,version,body,result,reason) => post('workspace-revise',{id,version,body,result,reason}),
+    publish: records => post('workspace-records',records)
+  };
+})();
+
+function dailyPayload(selected) {
+    const plans = new Map(selected.filter(row => row.rule).map(row =>
+      [taskPlanKey(row), row.rule === 1 ? row.next : '']
+    ));
+    return selected.map(row => ({
+      draft_id: row.id, work_date: row.d, task: draftTaskName(row), task_id: row.taskId, body: row.what,
+      result: row.result, next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row), change_plan: Boolean(row.rule),
+      author: row.who, owners: row.members, kind: types[row.type],
+      method: row.method, memo: row.memo, url: row.url, mode: row.c?.mode,
+      conditions: row.c ? Object.fromEntries(fields.map((field, i) => [field, value(row.c, i)])) : {}
+    }));
+}
