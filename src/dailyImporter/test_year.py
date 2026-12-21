@@ -27,7 +27,7 @@ class CalendarTests(unittest.TestCase):
         r=self.rows(['12/31(수)','1/1(목)'])
         self.assertEqual([x['date_candidates'] for x in r],[['2025-12-31'],['2026-01-01']])
         self.assertTrue(all(not x['date'] for x in r))
-        self.assertEqual(r[1]['in_period'],['2026-01-01'])
+        self.assertNotIn('in_period',r[1])
     def test_desc_and_duplicate(self):
         r=self.rows(['1/1(목)','1/1(목)','12/31(수)'])
         self.assertEqual(r[2]['date_candidates'],['2025-12-31'])
@@ -50,7 +50,7 @@ class CalendarTests(unittest.TestCase):
             decide(self.db,dict(r[0],action='신규',date='2025-12-31',picked='2025-12-31',reviewer='테스트'))
     def test_approval(self):
         r=self.rows(['12/31(수)','1/1(목)'])[0]
-        decide(self.db,dict(r,action='신규',date='2025-12-31',picked='2025-12-31',reviewer='테스트'))
+        decide(self.db,dict(r,action='신규',date='2025-12-31',picked='2025-12-31',reviewer='테스트',no='13',reason='원장 확인'))
         self.assertIn('검토자 선택',self.db.execute('SELECT reason FROM daily').fetchone()[0])
     def test_leap(self):
         r=self.rows(['2/29(목요일)'])[0]

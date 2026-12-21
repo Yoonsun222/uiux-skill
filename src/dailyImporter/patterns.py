@@ -4,7 +4,8 @@ from pathlib import Path
 from html import escape
 import re
 import json
-from extract import compare, key, marker, heading, bracket, extract_book, workbook
+from extract import compare, key, title_prefix, heading, bracket, extract_book, workbook
+from store import title_based_candidate
 
 LABELS = {
     "title": "제목 추출", "kpi": "KPI 일치", "owner": "담당자 표기",
@@ -15,7 +16,7 @@ LABELS = {
 CONDITIONS = ('Recipe','Step','Sensor','호기','PM','데이터기간')
 def style(x):
     first = next((s.strip() for s in x['fragment'].splitlines() if s.strip()),'')
-    if marker.match(first): return 'KPI 번호로 시작'
+    if title_prefix(first)[2]: return 'KPI 번호로 시작'
     if heading.match(first): return '제목 라벨'
     if re.match(r'^\d+[.)]\s*(?!\d)',first):return '숫자와 구분점'
     if bracket.match(first):return '대괄호'
@@ -41,8 +42,8 @@ def metrics(rows,reg):
         numbers=set(x.get('kpi_candidates',[]))
         if x['no']:numbers.add(x['no'])
         linked=bool(numbers) and all(n in reg and key(reg[n]['sheet'])==key(x['sheet']) for n in numbers)
-        k=(x['no'],key(x['title']))
-        comparable=linked and len(numbers)==1 and x['title'] and x['date']
+        k=(x.get('classification',''),key(x['title']))
+        comparable=x['title'] and x['date']
         older=prev.get(k) if comparable else None
         if older and older['date']==x['date']:older=None
         delta=compare(x,older)
@@ -87,7 +88,7 @@ def original(db,b):
     book=load_workbook(BytesIO(binfo['daily']),read_only=True,keep_links=False)
     try:areas=[n for n in book.sheetnames if key(n)!='kpi' and not cfg.get('sheets',{}).get(n,{}).get('skip')]
     finally:book.close()
-    rows=[dict(json.loads(r[1]),id=r[0]) for r in db.execute(
+    rows=[title_based_candidate(dict(json.loads(r[1]),id=r[0])) for r in db.execute(
         "SELECT id,payload FROM fragment WHERE batch_id=? AND decision<>? ORDER BY id",(b,'재분할'))]
     return summarize(rows,json.loads(binfo['registry']),areas)
 
@@ -124,7 +125,7 @@ def render(report, interactive=False):
             out.append('<div class="bars"><div>'+link(sid,tag,n,tag,'shape_ids')+'</div><meter min="0" max="'+str(s['n'])+'" value="'+str(n)+'"></meter><div>'+pct(n,s['n'])+' · 제목 미분류 '+str(s['unknown'].get(tag,0))+'건</div></div>')
         out.append('<p>조건별 추출　'+('　'.join(f'{k} {s["conditions"].get(k,0)}건' for k in CONDITIONS))+'</p></details>')
     out.append('''<p>제목 미분류는 제목이 비어 있는 조각입니다. KPI 일치는 원문 번호가 모두 원장과 같은 시트에 있는 경우입니다. 괄호 후보는 담당자 표기와 별도입니다. 조건 추출은 표시한 6개 중 하나 이상입니다.</p>
-    <p>누적 의심은 날짜가 확인된 같은 시트·단일 KPI·제목의 직전 기록과 같은 수행 문장이 있는 경우입니다. 반복 점검은 별도로 셉니다. 연도 확인에는 날짜 자체 누락도 포함됩니다. 시트별 0건은 원본 열과 추출 경고를 먼저 확인하세요.</p></div>''')
+    <p>누적 의심은 날짜가 확인된 같은 시트·분류·제목의 직전 기록과 같은 수행 문장이 있는 경우입니다. 반복 점검은 별도로 셉니다. 연도 확인에는 날짜 자체 누락도 포함됩니다. 시트별 0건은 원본 열과 추출 경고를 먼저 확인하세요.</p></div>''')
     return ''.join(out)
 
 CSS=""" .pat{font:14px/1.6 system-ui,sans-serif;color:#19314a}.pat .scroll{overflow:auto}.pat table{border-collapse:collapse;white-space:nowrap;font-size:13px;width:100%}.pat td,.pat th{padding:9px;border-bottom:1px solid #dce4ed;text-align:right}.pat th{background:#edf4f8}.pat tr th:first-child{text-align:left;position:sticky;left:0}.pat .plink{padding:0;color:#006e60;border:0;font:inherit;text-decoration:underline;cursor:pointer}.pat .figs{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.pat .figs div{padding:14px 20px;background:#eaf5f2;border-radius:10px}.pat strong{display:block;font-size:26px}.pat .bars{display:grid;grid-template-columns:155px minmax(60px,1fr) 220px;gap:10px;align-items:center;min-width:490px}.pat meter{width:100%;height:20px}.pat details{border:1px solid #dae4ec;border-radius:10px;padding:12px;margin:12px 0;overflow:auto}.pat summary{font-weight:bold;cursor:pointer}.pat p{color:#52687d}"""

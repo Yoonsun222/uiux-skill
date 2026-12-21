@@ -239,12 +239,24 @@ def upload(db, name, blob, master=b"", cfg=None):
     return b
 
 
+def title_based_candidate(x):
+    """Apply the same review policy to legacy, unapproved fragments on read."""
+    if x.get("title_matching"):
+        return x
+    parsed = parse(x["fragment"])
+    ignored = ("본문과 번호 칸 불일치", "복수 KPI", "ETC 여부 확인",
+               "원장 미확인", "시트 불일치")
+    flags = [flag for flag in x["flags"] if not any(text in flag for text in ignored)]
+    x.pop("in_period", None)
+    return dict(x, title=parsed["title"], title_basis=parsed["title_basis"],
+                classification=parsed["classification"], explicit_no=parsed["explicit_no"],
+                no="", kpi_candidates=[], title_matching=True, flags=flags)
+
+
 def group(x):
-    return (
-        (key(x["sheet"]), x["no"], key(x["title"]))
-        if x["title"] and x["date"] and (x["no"] or not x.get("kpi_candidates"))
-        else None
-    )
+    if not x.get("candidate_title", x["title"]):
+        return None
+    return key(x["sheet"]), x.get("classification", ""), key(x.get("candidate_title", x["title"]))
 
 
 def preview(db, b):
@@ -271,7 +283,10 @@ def preview(db, b):
             (b,),
         )
     }
-    for x in rows:
+    for index, row in enumerate(rows):
+        x = title_based_candidate(row)
+        x["candidate_title"] = x["title"]
+        rows[index] = x
         if x["id"] in approved:
             r = approved[x["id"]]
             x.update(
@@ -287,12 +302,20 @@ def preview(db, b):
             "SELECT fragment_id,reason FROM audit WHERE action='보류' ORDER BY id"
         )
     }
+    groups = {}
+    for x in rows:
+        candidate = group(x)
+        if candidate:
+            groups.setdefault(candidate, []).append(x)
+    for candidates in groups.values():
+        for x in candidates:
+            x["same_title_count"] = len(candidates)
     last = {}
     confirmed = {}
     for x in rows:
         if x["decision"] == "보류":
             x["flags"].append("보류 사유 " + holds.get(x["id"], ""))
-        g = group(x)
+        g = group(x) if x["date"] else None
         p = confirmed.get(g) or last.get(g)
         x.update(compare(x, p))
         x["previous"] = p["cell"] + " · " + p["decision"] if p else ""
@@ -321,7 +344,7 @@ def decide(db, v):
             raise ValueError("원문 없음")
         if row["decision"] not in ("대기", "보류"):
             return row["decision"]
-        x = json.loads(row["payload"])
+        x = title_based_candidate(json.loads(row["payload"]))
         action = v["action"]
         user = clean(v.get("reviewer"))
         reason = clean(v.get("reason"))
@@ -336,11 +359,6 @@ def decide(db, v):
                 reason=(reason+' · ' if reason else '')+'검토자 선택 '+wd+' / '+x['year_basis']
             no = clean(v.get("no"))
             related=numbers(v.get("related",""))
-            choices=x.get("kpi_candidates",numbers(x["source_no"]))
-            if len(choices)>1 and not v.get('confirmed'):
-                raise ValueError("복수 번호의 연결 범위를 확인해 주세요.")
-            if len(choices)>1 and set(choices)!=set([no]+related) and not manual_reason:
-                raise ValueError("번호 일부만 연결하거나 변경하면 사유를 적어주세요.")
             if weekday_mismatch(x["source_date"],wd) and not reason:
                 raise ValueError("원문 요일과 다릅니다. 날짜 확인 근거를 입력하세요.")
             if no in related: raise ValueError("주 KPI를 관련 번호에 중복 입력하지 마세요.")
@@ -379,10 +397,8 @@ def decide(db, v):
                         "INSERT OR IGNORE INTO kpi VALUES(?,?,?,?)",
                         (num, area, rec["title"], dump(rec)),
                     )
-            if no != x["no"] and no not in choices and not manual_reason:
-                raise ValueError("번호 변경 근거를 입력하세요.")
-            if (wd != x["date"] or (no != x["no"] and not (len(choices)>1 and no in choices)) or (x.get("explicit_no") and choices and x["explicit_no"] not in choices)) and not reason:
-                raise ValueError("날짜·번호 변경 근거를 입력하세요.")
+            if (wd != x["date"] or no) and not reason:
+                raise ValueError("날짜 변경 또는 수동 KPI 연결 근거를 입력하세요.")
             task = db.execute(
                 "SELECT id FROM task WHERE area=? AND kpi_no IS ? AND title=?",
                 (area, no or None, title),
@@ -495,10 +511,6 @@ def resplit(db, v):
             if not piece:
                 raise ValueError("빈 조각이 있습니다.")
             p = parse(piece)
-            choices=numbers(x["source_no"])
-            p["explicit_no"]=p["no"]
-            p["kpi_candidates"]=choices
-            p["no"] = p["no"] or (choices[0] if len(choices)==1 else "")
             person_flags=combine(p,x.get("source_author",""),x.get("source_owner",""))
             new = dict(
                 x,

@@ -21,7 +21,7 @@ class EmbeddedTests(unittest.TestCase):
         self.assertFalse(any(r['sheet']=='KPI' for r in report['rows']))
         for area in ['Development','Infra','장비A']:
             x=next(r for r in report['rows'] if r['sheet']==area)
-            decide(self.db,dict(x,action='신규',reviewer='테스트',etc=area=='Infra',reason='일반 업무' if area=='Infra' else ''))
+            decide(self.db,dict(x,action='신규',reviewer='테스트',etc=area=='Infra',no={'Development':'44','Infra':'','장비A':'041'}[area],reason='분류 및 원장 확인'))
         self.assertEqual(self.db.execute('SELECT count(*) FROM daily').fetchone()[0],3)
         self.assertEqual(report['batch'],upload(self.db,'copy.xlsx',self.raw,self.raw))
 

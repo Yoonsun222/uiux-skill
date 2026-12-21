@@ -44,7 +44,7 @@ class PeopleTest(unittest.TestCase):
         self.assertEqual(r['body'],'고객사 요청으로 데이터 추출 및 분석 진행')
         self.assertEqual(r['next'],'추가 자료 요청 예정')
     def test_assignment(self):
-        decide(self.db,dict(self.rows[1],action='신규',reviewer='test'))
+        decide(self.db,dict(self.rows[1],action='신규',reviewer='test',no='041',reason='원장 확인'))
         saved=self.db.execute('select * from daily_people').fetchone()
         self.assertEqual(set(saved['owners'].split(', ')),{'이가상','박가상'})
         self.assertEqual(saved['author'],'김작성')

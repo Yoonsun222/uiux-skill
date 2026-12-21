@@ -19,7 +19,7 @@ class TestPatterns(unittest.TestCase):
         self.assertEqual(t['counts']['monitor'],1)
         self.assertGreaterEqual(t['counts']['cumulative'],1)
         self.assertTrue(t['counts']['change'])
-        self.assertTrue(t['counts']['multi'])
+        self.assertEqual(t['counts'].get('multi',0),0)
         self.assertTrue(t['counts']['hint'])
         self.assertNotIn('KPI',[s['name'] for s in self.r['sheets']])
 
@@ -30,7 +30,7 @@ class TestPatterns(unittest.TestCase):
 
     def test_original_unchanged(self):
         r=next(x for x in preview(self.db,self.batch)['rows'] if x['title']=='RF 영향 분석')
-        decide(self.db,dict(r,title='새 제목',action='신규',reviewer='test',conditions={}))
+        decide(self.db,dict(r,title='새 제목',action='신규',reviewer='test',no='041',reason='원장 확인',conditions={}))
         self.assertEqual(original(self.db,self.batch),self.r)
 
     def test_privacy(self):

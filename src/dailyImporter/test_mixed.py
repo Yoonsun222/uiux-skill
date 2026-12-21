@@ -15,7 +15,7 @@ class Mixed(unittest.TestCase):
 
     def candidate(self):
         r=next(t for t in self.rows(cfg={'year':2026}) if t['title']=='공통 분석')
-        return dict(r,reviewer='test',action='신규',no='041',related='43',confirmed=True)
+        return dict(r,reviewer='test',action='신규',no='041',related='43',reason='원장 확인')
 
     def test_dates(self):
         for text in ['11/18(수)','11.18 (수요일)','11월 18일','11-18 수요일']:
@@ -43,7 +43,7 @@ class Mixed(unittest.TestCase):
 
     def test_one_activity(self):
         v=self.candidate()
-        for change in [dict(confirmed=False),dict(related='42'),dict(related='9999'),dict(related=''),dict(related='041')]:
+        for change in [dict(reason=''),dict(related='42'),dict(related='9999'),dict(related='041')]:
             with self.assertRaises(ValueError):decide(self.db,dict(v,**change))
         decide(self.db,v)
         rows=self.db.execute('select * from daily_linked').fetchall()
@@ -64,4 +64,4 @@ class Mixed(unittest.TestCase):
 
     def test_weekday_conflict(self):
         v=self.candidate()
-        with self.assertRaises(ValueError):decide(self.db,dict(v,date='2025-11-18'))
+        with self.assertRaises(ValueError):decide(self.db,dict(v,date='2025-11-18',reason=''))

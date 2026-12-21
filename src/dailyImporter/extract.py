@@ -242,9 +242,26 @@ patterns = [
 ]
 prefix = re.compile(r"^\s*(?:(?:[→➜▶•·▪▷*]|->|[-–])\s*|\d+[.)]\s*)+")
 marker = re.compile(
-    r"^\s*(?:\[\s*(?:KPI\s*(?:No\.?)?\s*[:#]?\s*|#)([\w.-]+)\s*\]|KPI\s*(?:No\.?)?\s*[:#]\s*([\w.-]+))\s*",
+    r"^\s*(?:\[\s*(?:KPI?\s*(?:No\.?)?\s*[:#]?\s*|#)([\w.-]+)\s*\]"
+    r"|KPI?\s*(?:No\.?)?\s*[:#]\s*([\w.-]+)|KPI?\s*(\d+)(?![\w.]))"
+    r"(?=\s|[:：-]|$)\s*[:：]?\s*",
     re.I,
 )
+classification = re.compile(r"^\s*(\[\s*[A-Z]?\s*\])\s*", re.I)
+
+
+def title_prefix(line):
+    """Read classification and reference number at the start of a heading."""
+    line = prefix.sub("", line).strip()
+    tag = classification.match(line)
+    label = re.sub(r"\s+", "", tag[1]).upper() if tag else ""
+    if tag:
+        line = line[tag.end():]
+    matched = marker.match(line)
+    if not matched:
+        return line, label, ""
+    number = next(value for value in matched.groups() if value)
+    return line[matched.end():].strip(), label, number
 
 
 heading=re.compile(r"^(?:제목|업무명|과제명|분석명|task|title|주제)\s*[:：]\s*(.+)$",re.I)
@@ -257,7 +274,7 @@ def split(raw):
         numbered=re.match(r"^\d+\.\s*(?!\d)",text)
         # Do not treat decimal readings or numbered action lists as new Tasks.
         bracketed=bracket.match(text)
-        separate=(marker.match(line) or heading.match(text)
+        separate=(title_prefix(text)[2] or heading.match(text)
                   or (bracketed and topic.search(bracketed[1]))
                   or (numbered and topic.search(text) and not re.search(r"(?:추출|데이터|상관)\s*분석$",text)))
         if not chunks or (separate and chunks[-1].strip() and people(chunks[-1])[0].strip()
@@ -268,11 +285,9 @@ def split(raw):
 
 
 def parse(txt):
-    m = marker.match(txt)
-    kpi = next((s for s in m.groups() if s), "") if m else ""
-    txt = marker.sub("", txt, count=1)
     txt,evidence,hints=people(txt)
     lines = [prefix.sub("", l).strip() for l in txt.splitlines() if l.strip()]
+    category = reference = ""
     cond = {}
     fields = {}
     actions = []
@@ -285,11 +300,16 @@ def parse(txt):
         if suffix and LABEL.match(suffix[1].strip()):
             l=l[:suffix.start()].strip()
         explicit=heading.match(l)
-        if not title and explicit:
-            title=explicit[1].strip()
-            basis="명시된 제목"
-            section=""
-            continue
+        if not title and (i == 0 or explicit):
+            candidate, category, reference = title_prefix(explicit[1] if explicit else l)
+            if explicit or ((category or reference) and candidate):
+                title = candidate
+                basis = "명시된 제목" if explicit else "대제목에서 분류와 번호 분리"
+                section = ""
+                continue
+            if reference and not candidate:
+                continue
+            l = candidate
         section_label=re.fullmatch(r"\[?(진행 사항|진행사항|수행 내용|수행내용|관찰|결과|분석 결과|향후 계획|다음 할 일)\]?",l)
         if section_label:
             word=section_label[1]
@@ -329,7 +349,11 @@ def parse(txt):
                 actions.append(l)
     parsed=dict(
         evidence=evidence,name_hints=hints,title_basis=basis,
-        no=kpi,
+        no="",
+        classification=category,
+        explicit_no=reference,
+        kpi_candidates=[],
+        title_matching=True,
         title=title,
         conditions=cond,
         lines=actions,
@@ -398,18 +422,6 @@ def scan(blob, reg, config, sheets=None):
                 x = parse(t)
                 flags = combine(x,read(ac),read(oc))
                 k = read(nc)
-                choices=numbers(k)
-                explicit=x["no"]
-                if explicit and choices and explicit not in choices:
-                    flags.append("본문과 번호 칸 불일치")
-                if len(choices)>1:
-                    flags.append("복수 KPI · 연결 범위 확인")
-                no=explicit or (choices[0] if len(choices)==1 else "")
-                if not no and not choices: flags.append("ETC 여부 확인")
-                for num in dict.fromkeys(choices+([no] if no else [])):
-                    if num not in reg: flags.append(num+" 원장 미확인" if len(choices)>1 else "원장 미확인")
-                    elif key(reg[num]["sheet"])!=key(ws.title): flags.append(num+" 시트 불일치")
-                x.update(kpi_candidates=choices, explicit_no=explicit)
                 if len(parts) > 1:
                     flags.append("업무 분리 확인")
                 if not x["title"]:
@@ -421,7 +433,6 @@ def scan(blob, reg, config, sheets=None):
                     flags.append("설정 연도 적용")
                 if weekday_mismatch(dc.value,wd): flags.append("요일 불일치 · 연도 확인")
                 x.update(
-                    no=no,
                     sheet=ws.title,
                     cell=c.coordinate,
                     part=part,
