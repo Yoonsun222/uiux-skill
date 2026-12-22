@@ -5,7 +5,27 @@ from database import dump
 from management import management_event
 
 
-def save_workspace_records(db, rows):
+class DraftConflict(ValueError):
+    """The same draft was already committed with different content."""
+
+
+def same_submission(existing, work_date, task_id, record, change_plan):
+    if (existing["work_date"], existing["task_id"]) != (work_date, task_id):
+        return False
+    saved = json.loads(existing["payload"])
+    # Older rows lack this flag. Never infer a plan change from a retry.
+    if saved.pop("change_plan", False) != change_plan:
+        return False
+    submitted = record.copy()
+    if task_id is not None:
+        # Task titles and inherited plans are server snapshots, not user edits.
+        submitted["task"] = saved["task"]
+        if not change_plan:
+            submitted["next_action"] = saved["next_action"]
+    return saved == submitted
+
+
+def save_workspace_records(db, rows, user=None):
     if not isinstance(rows, list) or not rows:
         raise ValueError("저장할 기록을 선택하세요.")
     prepared = []
@@ -35,11 +55,29 @@ def save_workspace_records(db, rows):
         if task_id is not None and (type(task_id) is not int or task_id < 1):
             raise ValueError("연결할 업무를 확인하세요.")
         prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True))
+    inserted = 0
     with db:
         db.execute("BEGIN IMMEDIATE")
-        for draft_id, work_date, record, task_id, change_plan in prepared:
-            if db.execute("SELECT 1 FROM workspace_record WHERE draft_id=?", (draft_id,)).fetchone():
+        for row, (draft_id, work_date, record, task_id, change_plan) in zip(rows, prepared):
+            existing = db.execute(
+                "SELECT work_date,task_id,payload FROM workspace_record WHERE draft_id=?", (draft_id,)
+            ).fetchone()
+            if existing:
+                if not same_submission(existing, work_date, task_id, record, change_plan):
+                    raise DraftConflict("이미 다른 내용으로 저장된 초안이 있어요. 이번 요청은 취소했고 초안은 유지했습니다. 저장된 기록을 확인하세요.")
                 continue
+            if user is not None:
+                version = row.get("draft_version")
+                if version is not None:
+                    removed = db.execute("""
+                        UPDATE workspace_draft SET payload=NULL,version=version+1
+                        WHERE draft_id=? AND account_id=? AND area=? AND version=? AND payload IS NOT NULL""",
+                        (draft_id, user["id"], user["area"], version))
+                    if removed.rowcount != 1:
+                        raise DraftConflict("다른 탭에서 변경하거나 삭제한 초안입니다.")
+                elif db.execute("SELECT 1 FROM workspace_draft WHERE draft_id=?", (draft_id,)).fetchone():
+                    raise DraftConflict("초안 버전을 확인할 수 없습니다. 새로고침하세요.")
+            record["change_plan"] = change_plan
             if task_id is not None:
                 task = db.execute(
                     "SELECT t.*,k.closed_on FROM task t JOIN kpi k ON t.kpi_no=k.no WHERE t.id=?", (task_id,)
@@ -62,7 +100,8 @@ def save_workspace_records(db, rows):
                 "INSERT INTO workspace_record(draft_id,work_date,payload,task_id) VALUES(?,?,?,?)",
                 (draft_id, work_date, dump(record), task_id),
             )
-    return {"saved": len(prepared)}
+            inserted += 1
+    return {"saved": inserted, "unchanged": len(prepared) - inserted}
 
 
 def workspace_record_versions(db, record_id):

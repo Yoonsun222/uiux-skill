@@ -40,13 +40,14 @@ async function loadWorkspaceTasks() {
   if (!panel) return;
   panel.textContent = '업무를 불러오는 중…';
   const filters = $('.taskFilters');
-  filters.disabled = true;
+  if (filters) filters.disabled = true;
   try {
     const response = await workspaceApi.tasks();
     if (!response.ok) throw new Error();
     const tasks = await response.json();
     if (panel !== $('#workspaceTasks')) return;
     workspaceTasks = tasks;
+    if(!filters) return showWorkspaceTasks();
     taskChoices($('#taskOwner'), '모든 담당자', tasks.map(t => [t.assignee || '', t.assignee || '미지정']));
     taskChoices($('#taskKpi'), '모든 KPI', tasks.map(t => [t.kpi_no || '',
       t.kpi_no ? '#' + t.kpi_no + ' · ' + t.kpi_title : 'KPI 미연결']));
@@ -64,6 +65,12 @@ function taskStateLabel(status) {
 function showWorkspaceTasks() {
   const panel = $('#workspaceTasks');
   if (!panel) return;
+  if(page===5) {
+    const favorites=workspaceTasks.filter(task => task.favorite);
+    panel.innerHTML='<h2>즐겨찾는 업무 · '+favorites.length+'건</h2>' +
+      (favorites.length ? taskTable(favorites) : empty('전체 업무에서 업무명 옆의 별표를 눌러 추가하세요.'));
+    return;
+  }
   const term = $('#workspaceTaskQuery').value.trim().toLowerCase();
   const mine = $('#workspaceTaskScope').value === 'mine';
   const state = $('#taskState'), owner = $('#taskOwner'), kpi = $('#taskKpi').value;
@@ -90,12 +97,45 @@ function showWorkspaceTasks() {
     return Number(!a[order]) - Number(!b[order]) || taskCollator.compare(a[order] || '',b[order] || '') || byName;
   });
   panel.innerHTML = '<h2>업무 목록 · ' + rows.length + '건 <small>전체 ' + workspaceTasks.length + '건</small></h2>' +
-    (rows.length ? '<div class="scroll"><table class="tasks ' + (db.dense ? 'tight' : '') +
-      '"><thead><tr><th>업무명</th><th>업무 영역 / KPI</th><th>상태 / 담당자</th></tr></thead><tbody>' +
-      rows.map(task => '<tr><td>' + B(esc(task.title), 'openWorkspaceTask(' + Number(task.id) + ')', 'name') +
-        '</td><td>' + esc(task.area || '—') + '<br><small>' + esc(task.kpi_no ? '#' + task.kpi_no + ' · ' + task.kpi_title : 'KPI 미연결') +
-        '</small></td><td>' + taskStateLabel(task.status) + '<br><small>' + esc(task.assignee || '미지정') + '</small></td></tr>').join('') + '</tbody></table></div>' :
+    (rows.length ? taskTable(rows) :
       empty(workspaceTasks.length ? '조건에 맞는 업무가 없어요. 검색어나 필터를 변경해 보세요.' : 'SQLite에 등록된 업무가 없어요.'));
+}
+
+function taskTable(rows) {
+  return '<div class="scroll"><table class="tasks ' + (db.dense ? 'tight' : '') +
+      '"><thead><tr><th>업무명</th><th>업무 영역 / KPI</th><th>상태 / 담당자</th></tr></thead><tbody>' +
+      rows.map(task => '<tr><td><div class="taskWithStar">' + favoriteButton(task) + B(esc(task.title), 'openWorkspaceTask(' + Number(task.id) + ')', 'name') +
+        '</div></td><td>' + esc(task.area || '—') + '<br><small>' + esc(task.kpi_no ? '#' + task.kpi_no + ' · ' + task.kpi_title : 'KPI 미연결') +
+        '</small></td><td>' + taskStateLabel(task.status) + '<br><small>' + esc(task.assignee || '미지정') + '</small></td></tr>').join('') + '</tbody></table></div>';
+}
+
+function favoriteButton(task){
+  const label=task.favorite ? '즐겨찾기 해제' : '즐겨찾기 추가';
+  return '<button class="favoriteToggle" aria-label="'+esc(task.title+' '+label)+'" title="'+label+
+    '" aria-pressed="'+Boolean(task.favorite)+'" onclick="toggleFavorite(this,'+Number(task.id)+')">'+ic('star')+'</button>';
+}
+
+async function toggleFavorite(button,id){
+  const task=workspaceTasks.find(item=>item.id===id);
+  if(!task || button.disabled) return;
+  button.disabled=true;
+  try {
+    const response=await workspaceApi.favorite(id,!task.favorite);
+    const data=await response.json();
+    if(!response.ok) throw Error(data.error);
+    if(!button.isConnected) return;
+    task.favorite=data.favorite;
+    if(page===5) showWorkspaceTasks();
+    else {
+      const cell=button.parentElement;
+      button.outerHTML=favoriteButton(task);
+      cell.querySelector('button').focus({preventScroll:true});
+    }
+    msg(data.favorite ? '즐겨찾기에 추가했어요.' : '즐겨찾기에서 해제했어요.');
+  } catch(error){
+    button.disabled=false;
+    msg(error.message || '즐겨찾기를 변경하지 못했어요.');
+  }
 }
 
 function openWorkspaceTask(id) {

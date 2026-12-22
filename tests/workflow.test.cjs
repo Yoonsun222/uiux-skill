@@ -56,7 +56,11 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
     page.on('pageerror', e => errors.push(e.message));
-    page.on('console', m => { if (m.type()==='error') errors.push(m.text()); });
+    page.on('console', m => {
+      if (m.type()!=='error') return;
+      if (m.location().url.endsWith('/workspace-draft') && m.text().includes('409 (Conflict)')) return;
+      errors.push(m.text());
+    });
     await page.goto(url);
     return page;
   }
@@ -88,6 +92,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await membership.locator('[name=tasks]').check();
   await Promise.all([admin.waitForEvent('load'),membership.locator('button').click()]);
   await click(admin,'업무로 돌아가기');
+  await admin.locator('#homeWork').waitFor();
 
   const context = await browser.newContext();
   const analyst = await open(context);
@@ -95,11 +100,26 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await account(analyst,'password',{current:password,password:changed,confirm:changed});
   await account(analyst,'login',{login:'lee',password:changed});
   await click(analyst,'Daily 작성');
+  const flushDrafts = page => page.evaluate(() => navigator.locks.request(draftPrefix, () => {}));
+  await flushDrafts(analyst);
+  assert.match(await analyst.locator('#draftSaveStatus').innerText(),/DB 자동 저장/);
+  await analyst.evaluate(() => localStorage.clear());
   const other = await open(context);
   await click(other,'이어서 작성');
   const text = page => page.locator('.entry textarea').first();
+  // Queue both writes before either tab can read the shared storage.
+  await analyst.evaluate(() => new Promise(ready => {
+    navigator.locks.request(draftPrefix, () => new Promise(release => {
+      window.releaseDraftLock = release;
+      ready();
+    }));
+  }));
   await text(analyst).fill('전압 검증 1차');
+  const conflict = other.waitForResponse(r=>r.url().endsWith('/workspace-draft') && r.status()===409);
   await text(other).fill('이전 버전 수정');
+  await analyst.evaluate(() => window.releaseDraftLock());
+  await flushDrafts(other);
+  await conflict;
   assert.match(await other.locator('#draftSaveStatus').innerText(),/다른 탭/);
   await click(other,'행 저장');
   await click(other,'저장 확정');
@@ -107,10 +127,13 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await close(other);
   await click(other,'기록 추가');
   await text(other).fill('두 번째 탭 메모');
+  await flushDrafts(other);
+  await other.evaluate(() => localStorage.setItem(draftPrefix+'broken','{'));
   await analyst.reload();
   await nav(analyst,'Daily');
   const rows = analyst.locator('.entry tbody tr');
   await rows.nth(1).waitFor();
+  assert.match(await analyst.locator('#draftSaveStatus').innerText(),/손상된 초안 1건/);
   assert.equal(await text(analyst).inputValue(),'두 번째 탭 메모');
   assert.equal(await rows.nth(1).locator('textarea').first().inputValue(),'전압 검증 1차');
   await rows.nth(1).locator('select[data-draft-task] option:checked').filter({hasText:'전압 편차 분석'}).waitFor({state:'attached'});
@@ -123,9 +146,44 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await submit(analyst);
   await dialog(analyst).getByText('전압 검증 2차').waitFor();
   await close(analyst);
+  await click(analyst,'기록 추가');
+  await rows.first().locator('select[data-draft-task]').selectOption({label:'전압 편차 분석'});
+  await text(analyst).fill('재측정');
+  await rows.first().locator('textarea').nth(1).fill('안정');
+  await rows.first().getByText('행 저장').click();
+  await click(analyst,'저장 확정');
+  await analyst.locator('#approvedPanel').getByText('재측정',{exact:true}).waitFor();
   await nav(analyst,'분석 탐색');
   await analyst.fill('#query','전압 검증 2차');
   await analyst.locator('#approvedPanel').getByText('전압 검증 2차').waitFor();
+  const choice = analyst.locator('.recordChoice input');
+  await choice.check();
+  assert(await analyst.locator('#compareRecords').isDisabled());
+  await analyst.fill('#query','재측정');
+  await choice.check();
+  await analyst.locator('#compareRecords').click();
+  await dialog(analyst).locator('#onlyChanges').check();
+  const body = dialog(analyst).locator('.liveCompare tbody');
+  await body.getByText('전압 검증 2차').waitFor();
+  await body.getByText('재측정').waitFor();
+  assert.equal(await body.getByText('작성자').count(),0);
+  await close(analyst);
+  const tray = analyst.locator('#comparisonTray button');
+  assert.equal(await tray.count(),2);
+  await tray.first().click();
+  assert.equal(await analyst.locator('#compareCount').innerText(),'1건');
+  await click(analyst,'선택 해제');
+  assert.equal(await analyst.locator('#compareCount').innerText(),'0건');
+  await nav(analyst,'전체 업무');
+  await analyst.getByRole('button',{name:'전압 편차 분석 즐겨찾기 추가'}).click();
+  await analyst.locator('.favoriteToggle[aria-pressed=true]').waitFor();
+  await analyst.reload();
+  await nav(analyst,'즐겨찾기');
+  await analyst.locator('#workspaceTasks .name').waitFor();
+  await nav(admin,'즐겨찾기');
+  await admin.getByText('즐겨찾는 업무 · 0건').waitFor();
+  await analyst.getByRole('button',{name:'전압 편차 분석 즐겨찾기 해제'}).click();
+  await analyst.getByText('즐겨찾는 업무 · 0건').waitFor();
   await nav(analyst,'전체 업무');
   await analyst.locator('#workspaceTasks .name').click();
   await click(analyst,'업무 정보 수정');

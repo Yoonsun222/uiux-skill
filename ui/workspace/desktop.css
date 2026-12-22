@@ -77,3 +77,19 @@
   dialog{border-radius:16px}
   dialog::backdrop{background:#151b354f}
 }
+
+/* Account favorites and saved-record comparison */
+.taskWithStar,.recordChoice{display:flex;align-items:center;gap:12px;min-width:0}
+.taskWithStar .name{min-width:0}
+.favoriteToggle{flex:none;width:34px;height:34px;padding:7px;color:#68738e;border-radius:8px}
+.favoriteToggle:hover{background:#fff5da;color:#a46408}
+.favoriteToggle[aria-pressed=true] svg{fill:#ffc64d;stroke:#aa6500}
+.recordChoice{margin-top:10px}
+.recordChoice .box{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.recordChoice input,#onlyChanges{width:17px;height:17px;flex:none;accent-color:var(--teal);cursor:pointer}
+.recordChoice:has(input:checked) .box{background:#efedff;box-shadow:inset 0 0 0 1px #9f97f2}
+.liveCompare{width:100%;table-layout:auto}
+.liveCompare :is(td,th){min-width:218px;max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top;padding:12px}
+.liveCompare th:first-child{min-width:112px;width:112px;position:sticky;left:0;background:#f5f6fb}
+.liveCompare .changed th{color:#4837b5;background:#eae8ff}
+.liveCompare .changed td{background:#f5f4ff}

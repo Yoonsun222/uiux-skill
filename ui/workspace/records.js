@@ -1,6 +1,100 @@
 let approvedRows = [];
 let approvedStatus = 'SQLite 기록을 불러오는 중…';
 let approvedRequest = 0;
+const selectedRecords = new Set();
+
+function liveCompareButton(){
+  return '<button id="compareRecords" class="pri" onclick="compareRecords()" disabled>'+
+    ic('compare')+'선택 비교 <span id="compareCount">0</span></button>';
+}
+
+function updateComparison(){
+  const button = $('#compareRecords');
+  if(!button) return;
+  $('#compareCount').textContent = selectedRecords.size + '건';
+  button.disabled = !!approvedStatus || selectedRecords.size < 2;
+  button.title = button.disabled ? '두 건 이상 선택하세요.' : '선택 순서대로 비교합니다.';
+  const tray = $('#comparisonTray');
+  if(!tray) return;
+  tray.hidden = !selectedRecords.size || !!approvedStatus;
+  if(tray.hidden) return;
+  const byId = new Map(approvedRows.map(row=>[row.activity_id,row]));
+  tray.innerHTML='<small>선택 순서</small>'+Array.from(selectedRecords,id=>{
+    const row=byId.get(id);
+    const label=row.work_date+' · '+row.task+' · '+referenceLabel(row);
+    return B(esc(label)+' ×','removeComparison('+Number(id)+')','tag',label+' 선택 해제');
+  }).join('');
+}
+
+function referenceLabel(row){
+  return (row.origin==='Daily' ? 'Daily' : '이관')+' #'+Math.abs(row.activity_id);
+}
+
+function removeComparison(id){
+  selectedRecords.delete(id);
+  displayApproved();
+}
+
+function clearComparison(){
+  selectedRecords.clear();
+  displayApproved();
+}
+
+function selectableEntry(row){
+  const id = Number(row.activity_id);
+  return '<div class="recordChoice"><input type="checkbox" aria-label="'+
+    esc(row.work_date+' '+row.task+' 비교 선택')+'" '+(selectedRecords.has(id)?'checked':'')+
+    ' onchange="check(selectedRecords,'+id+',this.checked);updateComparison()">'+approvedEntry(row)+'</div>';
+}
+
+function comparisonRows(records){
+  const rows=[];
+  function add(label,read){
+    const values=records.map(row=>String(read(row) ?? ''));
+    if(values.some(value=>value!=='')) rows.push({label,values,changed:new Set(values).size>1});
+  }
+  add('업무',r=>r.task);
+  add('KPI',r=>r.kpi_no);
+  add('업무 영역',r=>r.area);
+  add('작성자',r=>r.author);
+  add('활동 유형',r=>r.kind);
+  add('분석 유형',r=>modes[r.mode]);
+  const keys=new Set(records.flatMap(row=>Object.keys(row.conditions || {})));
+  for(const key of keys) add(key,r=>Object.hasOwn(r.conditions || {},key) ? r.conditions[key] : '');
+  add('분석 방법',r=>r.method);
+  add('수행 내용',r=>r.body);
+  add('관찰',r=>r.observation);
+  add('결과',r=>r.result);
+  add('다음 계획',r=>r.next_action);
+  add('메모',r=>r.memo);
+  add('근거 자료',r=>r.url);
+  return rows;
+}
+
+function compareRecords(){
+  const byId=new Map(approvedRows.map(row=>[row.activity_id,row]));
+  const records=Array.from(selectedRecords,id=>byId.get(id)).filter(Boolean);
+  if(records.length<2) return msg('두 건 이상 선택하세요.');
+  const rows=comparisonRows(records);
+  const headers=records.map(row=>'<th scope="col">'+esc(row.work_date)+'<br>'+esc(row.task)+
+    '<br><small>'+referenceLabel(row)+(row.origin==='Daily' ? '' : ' · '+esc(recordSource(row)))+'</small></th>').join('');
+  modal('분석 이력 비교 · '+records.length+'건',
+    '<div class="between sp"><label class="row"><input type="checkbox" id="onlyChanges">차이점만 표시</label>'+
+    '<small>값이 다른 항목 '+rows.filter(row=>row.changed).length+'개</small></div>'+
+    '<div class="scroll sp"><table class="compare liveCompare"><thead><tr><th scope="col">항목</th>'+headers+
+    '</tr></thead><tbody></tbody></table></div><small>빈 값은 — 로 표시합니다. 조건과 결과는 저장 당시의 원문입니다.</small>',
+    B('닫기','closeModal()','btn'));
+  dlg.style.width='min(1120px,96vw)';
+  const toggle=$('#onlyChanges');
+  function draw(){
+    const visible=rows.filter(row=>!toggle.checked || row.changed);
+    dlg.querySelector('tbody').innerHTML=visible.map(row=>'<tr class="'+(row.changed?'changed':'')+
+      '"><th scope="row">'+esc(row.label)+'</th>'+row.values.map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>').join('') ||
+      '<tr><td colspan="'+(records.length+1)+'">비교 항목이 모두 같습니다.</td></tr>';
+  }
+  toggle.onchange=draw;
+  draw();
+}
 
 async function loadApproved() {
   const request = ++approvedRequest;
@@ -10,6 +104,8 @@ async function loadApproved() {
     const rows = await response.json();
     if (request !== approvedRequest) return;
     approvedRows = rows;
+    const allowed = new Set(rows.map(row=>row.activity_id));
+    for(const id of selectedRecords) if(!allowed.has(id)) selectedRecords.delete(id);
     approvedStatus = '';
   } catch {
     if (request !== approvedRequest) return;
@@ -54,11 +150,13 @@ function displayApproved() {
   const latestDate = approvedRows[0]?.work_date;
   const jump = page === 1 && latestDate && latestDate !== date ?
     B('최근 저장 업무일 · ' + esc(latestDate), 'changeDate(approvedRows[0].work_date)', 'link') : '';
-  const entries = rows.map(approvedEntry).join('');
+  const entries = rows.map(page===4 ? selectableEntry : approvedEntry).join('');
   panel.innerHTML = '<div class="between"><h2>저장된 기록' +
     (approvedStatus ? '' : ' · ' + rows.length + '건') + '</h2><div>' + jump +
     B('새로고침', 'loadApproved()', 'link') + '</div></div>' +
+    (page===4 ? '<div class="row sp" id="comparisonTray" hidden></div>' : '') +
     (approvedStatus ? empty(approvedStatus) : entries || empty('해당하는 저장 기록이 없어요.'));
+  if(page===4) updateComparison();
 }
 
 function approvedEntry(row) {

@@ -70,7 +70,7 @@ function saveManagedTask(event) {
   const id = managedTask.id;
   const extra = managedTask.status === '완료' ? {id, status:'진행 중'} : {id};
   return postManagement(event,'task-management',extra,async () => {
-    if (page === 3) await loadWorkspaceTasks();
+    if (page === 3 || page === 5) await loadWorkspaceTasks();
     else if (page === 0) await loadHome();
     else if (page === 2) await loadKpis();
     const response = await workspaceApi.tasks();

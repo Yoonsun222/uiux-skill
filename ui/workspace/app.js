@@ -12,7 +12,7 @@ function applyAccountView(){
     if(status) status.textContent='';
   }
 }
-function render(){document.body.dataset.page=page;nav();main.innerHTML=[home,daily,kpi,allTasks,explore,favorites,drafts,review,settings,historyDemo.view][page]();applyAccountView();if(page===8 && account?.role==="관리자")loadBackups();if(page===4)results();else if(page===1){
+function render(){document.body.dataset.page=page;nav();main.innerHTML=[home,daily,kpi,allTasks,explore,favorites,drafts,review,settings,historyDemo.view][page]();applyAccountView();if(page===5 && connectedWorkspace)loadWorkspaceTasks();if(page===8 && account?.role==="관리자")loadBackups();if(page===4)results();else if(page===1){
   displayApproved();
   if(main.querySelector('.entry thead input')) updateDraftSelection();
 }}

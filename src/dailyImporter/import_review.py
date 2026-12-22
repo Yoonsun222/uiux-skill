@@ -11,7 +11,7 @@ def upload(db, name, blob, master=b"", cfg=None):
         master = b""
     reg, rows, w = extract_book(blob, master, cfg)
     sign = digest(
-        ("v0.5:" + digest(blob) + digest(master) + json.dumps(cfg, sort_keys=True)).encode()
+        ("v0.6:" + digest(blob) + digest(master) + json.dumps(cfg, sort_keys=True)).encode()
     )
     existing = db.execute("SELECT id FROM batch WHERE digest=?", (sign,)).fetchone()
     if existing:

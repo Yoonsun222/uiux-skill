@@ -61,7 +61,20 @@ def verified(path, expected):
         raise ValueError("백업 파일이 생성 후 변경되었거나 손상되었습니다.")
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as source:
         source.execute("PRAGMA trusted_schema=OFF")
-        yield source, inspect(source, expected)
+        prior = schema(source)
+        legacy = [[entry for entry in expected if entry[1] not in missing]
+                  for missing in ({"workspace_draft"}, {"workspace_draft", "task_favorite"})]
+        if prior != expected and prior in legacy:
+            # Upgrade only the known previous schema, never the original snapshot.
+            from accounts import FAVORITE_SCHEMA, DRAFT_SCHEMA
+            inspect(source, prior)
+            with closing(sqlite3.connect("")) as upgraded:
+                copy_db(source, upgraded)
+                upgraded.execute(FAVORITE_SCHEMA)
+                upgraded.execute(DRAFT_SCHEMA)
+                yield upgraded, inspect(upgraded, expected)
+        else:
+            yield source, inspect(source, expected)
 
 
 class Backups:

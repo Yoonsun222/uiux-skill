@@ -32,74 +32,114 @@ const T=db.tasks,L=db.logs,latest=t=>L.find(x=>x.t==t),draft=id=>db.drafts.find(
 // a stale tab must never overwrite (or resurrect) another tab's work.
 const draftPrefix = 'df-draft:' + encodeURIComponent(key) + ':';
 const draftBase = new Map();
-let draftConflict = false;
-let draftStorageReady = false;
+const legacyDrafts = new Map();
+const conflictingIds = new Set();
+let draftConflict = false, damagedDrafts = 0, draftSavedAt = '', savingDrafts = 0;
+const serverDrafts = account && !readOnly && Array.isArray(window.dfSession.drafts);
 function readDrafts(){
   const rows = [];
   for(let i=0;i<localStorage.length;i++){
     const k = localStorage.key(i);
     if(!k?.startsWith(draftPrefix)) continue;
     const raw = localStorage.getItem(k);
-    if(raw === null) continue;
-    const {row,order} = JSON.parse(raw);
-    draftBase.set(row.id,{raw,order,json:JSON.stringify(row)});
-    rows.push({row,order});
+    try {
+      const {row,order} = JSON.parse(raw);
+      if(typeof row?.id !== 'string' || !/^[a-z0-9-]{1,80}$/.test(row.id) ||
+         k !== draftPrefix+row.id || !Number.isSafeInteger(order) ||
+         typeof row.what !== 'string' || typeof row.d !== 'string') throw new Error();
+      legacyDrafts.set(row.id,raw);
+      rows.push({row,order});
+    } catch { damagedDrafts++; }
   }
-  // Keep legacy rows until every one of them has been persisted separately.
-  const legacy = db.drafts.filter(row=>!draftBase.has(row.id));
-  db.drafts = [...legacy,...rows.sort((a,b)=>b.order-a.order).map(item=>item.row)];
-  draftStorageReady = true;
+  db.drafts = [...db.drafts.filter(row=>!legacyDrafts.has(row.id)),
+    ...rows.sort((a,b)=>b.order-a.order).map(item=>item.row)];
 }
-if(account){
+if(account && !serverDrafts) db.drafts = [];
+if(serverDrafts){
   try { readDrafts(); } catch { local=false; }
+  for(const {row,version} of window.dfSession.drafts){
+    draftBase.set(row.id,{version,json:JSON.stringify(row)});
+    const old = draft(row.id);
+    if(!old) db.drafts.push(row);
+    else if(JSON.stringify(old)!==JSON.stringify(row)){
+      // Keep a divergent browser copy as a separate draft.
+      old.id = uid();
+      db.drafts.push(row);
+    }
+  }
+  window.addEventListener('beforeunload', event=>{
+    if(savingDrafts || !local || draftConflict){
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
 }
-function draftChangedElsewhere(id){
-  return localStorage.getItem(draftPrefix+id) !== (draftBase.get(id)?.raw ?? null);
-}
-function writeDrafts(){
-  if(!draftStorageReady) throw new Error('초안 저장소를 읽을 수 없습니다.');
+async function writeDrafts(){
   const pending = new Map(db.drafts.map(row=>[row.id,row]));
-  let order = Date.now();
-  for(const item of draftBase.values()) order=Math.max(order,item.order);
   draftConflict = false;
   for(const id of new Set([...draftBase.keys(), ...Array.from(pending.keys()).reverse()])){
-    const row = pending.get(id);
+    const row = pending.get(id) ?? null;
     const base = draftBase.get(id);
     const json = JSON.stringify(row);
-    if(base && base.json===json) continue;
-    if(draftChangedElsewhere(id)){
+    if(base?.json===json) continue;
+    if(conflictingIds.has(id)){
       draftConflict = true;
       continue;
     }
-    if(!row){
-      localStorage.removeItem(draftPrefix+id);
-      draftBase.delete(id);
+    const response = await workspaceApi.saveDraft(id,base?.version ?? 0,row);
+    if(response.status===409){
+      conflictingIds.add(id);
+      draftConflict = true;
       continue;
     }
-    const position = base?.order ?? ++order;
-    const raw = JSON.stringify({row,order:position});
-    localStorage.setItem(draftPrefix+id,raw);
-    draftBase.set(id,{raw,json,order:position});
+    if(!response.ok) throw new Error('초안 저장 실패');
+    const {version} = await response.json();
+    if(row) draftBase.set(id,{version,json});
+    else draftBase.delete(id);
+    draftSavedAt = new Date().toTimeString().slice(0,8);
   }
 }
-let draftSavedAt = '';
 function draftSaveLabel() {
   if(draftConflict) return '다른 탭에서 변경한 초안이 있어요. 이 탭의 내용을 복사한 후 새로고침하세요.';
-  return local ? '브라우저 자동 저장' + (draftSavedAt ? ' 완료 · ' + draftSavedAt : '') :
-    '자동 저장 실패 · 창을 닫기 전에 내용을 복사하세요';
+  if(!local) return '자동 저장 실패 · 창을 닫기 전에 내용을 복사하세요';
+  const warning = damagedDrafts ? '손상된 초안 '+damagedDrafts+'건 제외 · ' : '';
+  if(savingDrafts) return warning + '저장 중…';
+  return warning + (serverDrafts ? 'DB 자동 저장' : '브라우저 자동 저장') + (draftSavedAt ? ' 완료 · ' + draftSavedAt : '');
 }
-function save(){
-  try {
-    if(account) writeDrafts();
-    localStorage.setItem(key,JSON.stringify(account ? {...db,drafts:[]} : db));
-    local = !draftConflict;
-    draftSavedAt = new Date().toTimeString().slice(0,8);
-  } catch { local = false; }
+function showDraftStatus(){
   const status = $('#draftSaveStatus');
-  if (status) {
-    status.dataset.failed = String(!local);
+  if(status){
+    status.dataset.failed = String(!local || draftConflict);
     status.textContent = draftSaveLabel();
   }
+}
+let draftQueue = Promise.resolve();
+function withDraftLock(work){
+  if(account && navigator.locks) return navigator.locks.request(draftPrefix,work);
+  if(!account) return work();
+  draftQueue = draftQueue.then(work,work);
+  return draftQueue;
+}
+async function save(){
+  savingDrafts++;
+  showDraftStatus();
+  try { await withDraftLock(persistNow); }
+  finally { savingDrafts--; showDraftStatus(); }
+}
+async function persistNow(){
+  try {
+    if(serverDrafts) await writeDrafts();
+    if(!draftConflict){
+      const previous = account && !serverDrafts ? JSON.parse(localStorage.getItem(key))?.drafts : [];
+      localStorage.setItem(key,JSON.stringify(account ? {...db,drafts:previous || []} : db));
+      for(const [id,raw] of legacyDrafts){
+        if(localStorage.getItem(draftPrefix+id)===raw) localStorage.removeItem(draftPrefix+id);
+        legacyDrafts.delete(id);
+      }
+    }
+    local = true;
+  } catch { local = false; }
+  showDraftStatus();
 }
 function msg(s){let el=$('#toast');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3000)}
 function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil').hidden}

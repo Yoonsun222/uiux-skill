@@ -9,6 +9,7 @@ from urllib.parse import urlparse, parse_qs
 import patterns
 from accounts import Accounts, require
 from backups import Backups
+from daily_records import DraftConflict
 from store import (
     connect, upload, decide, preview, resplit, dump,
     workspace_history, workspace_record_versions, list_kpis, list_workspace_tasks,
@@ -89,7 +90,10 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     require(user["role"] == "관리자")
                     source = Path(__file__).with_name("review.html")
-                context = dump(dict(user=user, setup=accounts.setup(), nonce=nonce)).replace("<", r"\u003c")
+                session = dict(user=user, setup=accounts.setup(), nonce=nonce)
+                if source == WORKSPACE and action == "workspace":
+                    session["drafts"] = accounts.drafts(user)
+                context = dump(session).replace("<", r"\u003c")
                 script = "<script>window.dfSession=" + context + ";</script><script src='session.js'></script>"
                 html = source.read_text(encoding="utf8")
                 if source == WORKSPACE:
@@ -195,7 +199,7 @@ class Handler(BaseHTTPRequestHandler):
                         parts["master"].get_payload(decode=True) if "master" in parts else b"",
                         cfg,
                     )
-                elif action in ("kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records"):
+                elif action in ("kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records","task-favorite","workspace-draft"):
                     result = accounts.write(user,action,json.loads(body))
                 elif action == "save":
                     result = decide(db, dict(json.loads(body), reviewer=user["name"]))
@@ -206,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
             if not post and action in ("kpis","workspace-history","workspace-tasks"):
                 result = accounts.scope(user,result,action)
             self.reply(dump(result))
+        except DraftConflict as e:
+            self.reply(dump({"error": str(e)}), status=409)
         except PermissionError:
             self.reply(dump({"error":"권한이 없거나 세션이 변경됐어요. 로그인과 업무 참여 여부를 확인하세요."}),status=403)
         except Exception as e:

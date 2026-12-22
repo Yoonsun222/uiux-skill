@@ -116,6 +116,16 @@ def workbook(blob):
     return load_workbook(io.BytesIO(blob), data_only=False, keep_links=False)
 
 
+def invalid_cells(cells, warnings):
+    addresses = dict.fromkeys(
+        f"{c.parent.title}!{c.coordinate}" for c in cells
+        if c is not None and c.data_type in ("f", "e")
+    )
+    for address in addresses:
+        warnings.append(address + " 수식 또는 오류. 값으로 변환 후 재추출 필요")
+    return bool(addresses)
+
+
 def ledger(blob, config, sheets=None):
     out = defaultdict(list)
     warnings = []
@@ -129,14 +139,16 @@ def ledger(blob, config, sheets=None):
             continue
         cell = index(ws)
         for r in range(h.get("first", 2), ws.max_row + 1):
-            rec = {
-                k: read(cell(r, h[k])) if h.get(k) else ""
+            cells = {
+                k: cell(r, h[k]) if h.get(k) else None
                 for k in ("no", "sheet", "title", "start", "end", "result")
             }
+            rec = {k: read(c) for k, c in cells.items()}
             if not any(rec.values()):
                 continue
             rec["source"] = f"{ws.title}!{r}"
-            if not all(rec[k] for k in ("no", "sheet", "title")) or any(
+            invalid = invalid_cells(cells.values(), warnings)
+            if invalid or not all(rec[k] for k in ("no", "sheet", "title")) or any(
                 v.startswith("=") for v in rec.values()
             ):
                 warnings.append(f"{rec['source']} 원장 필수값 누락 또는 수식 확인 필요")
@@ -159,11 +171,12 @@ def source_cells(ws, cfg, warnings):
         warnings.append(ws.title + " 설정에 의해 제외")
         return
     h = mapping(ws, {"day", "text"}, cfg)
-    # Fixed daily columns A/B/C even when the third column has no header.
-    if h.get("day") and h.get("text") and cfg.get("layout") != "horizontal":
-        for field, number in [("day",1),("text",2),("no",3)]:
-            if field not in cfg:
-                h[field]=number
+    # Legacy A/B sheets sometimes leave the number column unlabelled.
+    if (h.get("day", 1) == 1 and h.get("text", 2) == 2 and "no" not in h
+            and cfg.get("layout") != "horizontal"
+            and 3 not in (h.get("author"), h.get("owner"))
+            and (h.get("first", 1) <= 1 or not read(ws.cell(h["first"] - 1, 3)))):
+        h["no"] = 3
     if not cfg.get("layout") and any(day(ws.cell(r,1).value,2000) and read(ws.cell(r,2)) for r in range(1,min(ws.max_row,100)+1)):
         h["layout"]="vertical"
         if not h.get('first'):
@@ -203,7 +216,6 @@ def source_cells(ws, cfg, warnings):
         if not h.get("text") or not h.get("day"):
             h.setdefault('day',1)
             h.setdefault('text',2)
-            h.setdefault('no',3)
             if not h.get('first'):
                 # Do not include preamble rows as work. Do not fill unmerged blank dates.
                 first=next((r for r in range(1,ws.max_row+1)
@@ -240,7 +252,7 @@ patterns = [
     (k, re.compile(r"^(?:" + p.replace(" ", r"\s*") + r")\s*[:：]\s*(.*)$", re.I))
     for k, p in labels.items()
 ]
-prefix = re.compile(r"^\s*(?:(?:[→➜▶•·▪▷*]|->|[-–])\s*|\d+[.)]\s*)+")
+prefix = re.compile(r"^\s*(?:(?:[→➜▶•·▪▷*]|->|[-–](?!\d|\.\d))\s*|\d+(?:\)|\.(?!\d))\s*)+")
 marker = re.compile(
     r"^\s*(?:\[\s*(?:KPI?\s*(?:No\.?)?\s*[:#]?\s*|#)([\w.-]+)\s*\]"
     r"|KPI?\s*(?:No\.?)?\s*[:#]\s*([\w.-]+)|KPI?\s*(\d+)(?![\w.]))"
@@ -408,15 +420,7 @@ def scan(blob, reg, config, sheets=None):
                 continue
             count += 1
             parts = split(raw)
-            if any(
-                x is not None and x.data_type in ("f", "e") for x in (c, dc, nc, ac, oc)
-            ):
-                warnings.append(
-                    ws.title
-                    + "!"
-                    + c.coordinate
-                    + " 수식 또는 오류. 값으로 변환 후 재추출 필요"
-                )
+            if invalid_cells((c, dc, nc, ac, oc), warnings):
                 continue
             for part, t in enumerate(parts, 1):
                 x = parse(t)

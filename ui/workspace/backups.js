@@ -2,7 +2,7 @@ function backupSection(){
   if(account?.role !== '관리자') return '';
   return '<section class="panel top" id="backups"><div class="between"><h2>DB 백업 및 복구</h2><div class="row">' +
     B('목록 새로고침','loadBackups()','btn') + B('지금 백업','createBackup()','pri') +
-    '</div></div><p class="sp">계정, KPI, 업무, 확정 기록과 이관 원본을 함께 보관합니다. 브라우저 초안과 외부 경로의 파일은 제외됩니다.</p>' +
+    '</div></div><p class="sp">계정, KPI, 업무, DB에 저장한 개인 초안, 확정 기록과 이관 원본을 함께 보관합니다. 브라우저에만 남은 내용과 외부 파일은 제외됩니다.</p>' +
     '<p id="backupStatus" role="status"></p><div id="backupList" class="sp"></div></section>';
 }
 

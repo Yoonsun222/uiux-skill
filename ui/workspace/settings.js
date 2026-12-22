@@ -11,4 +11,4 @@ function workspaceProfile() {
     (account.role === '관리자' ? '사용자 관리' : '비밀번호 변경') + '</a>' +
     B('로그아웃','signOut()','btn') + '</div></section>';
 }
-function settings(){return title('설정','브라우저별 화면 설정','')+workspaceProfile()+backupSection()+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '초안과 화면 설정은 브라우저에, 확정한 기록은 로컬 SQLite에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}
+function settings(){return title('설정','브라우저별 화면 설정','')+workspaceProfile()+backupSection()+logos()+'<div class="panel top"><h3>업무 목록 행 높이</h3>'+seg(['기본','촘촘하게'],+db.dense,'db.dense=!!@;save();render()','row top')+empty(connectedWorkspace ? '개인 초안과 확정 기록은 로컬 SQLite에, 화면 설정은 브라우저에 저장됩니다.' : '데모 기준일은 2026년 12월 21일입니다. 입력 내용은 이 브라우저에만 저장됩니다.')+'</div>'}

@@ -1,10 +1,12 @@
 """Local accounts, scoped views and server-side authorization for DeepFlow."""
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import time
 from http.cookies import SimpleCookie
+from daily_records import DraftConflict
 
 from store import (add_kpi, add_kpi_task, save_task_management, save_kpi_management,
                    revise_workspace_record, save_workspace_records)
@@ -25,6 +27,22 @@ def password_hash(password, salt=None):
     return salt + ":" + hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600000).hex()
 
 
+FAVORITE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS task_favorite(
+  account_id INTEGER NOT NULL REFERENCES account ON DELETE CASCADE,
+  task_id INTEGER NOT NULL REFERENCES task ON DELETE CASCADE,
+  PRIMARY KEY(account_id,task_id))
+"""
+
+
+DRAFT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS workspace_draft(
+  draft_id TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES account ON DELETE CASCADE,
+  area TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT)
+"""
+
+
 class Accounts:
     def __init__(self, db):
         self.db = db
@@ -39,6 +57,8 @@ class Accounts:
           account_id INTEGER REFERENCES account, task_id INTEGER REFERENCES task,
           PRIMARY KEY(account_id,task_id));
         """)
+        db.execute(FAVORITE_SCHEMA)
+        db.execute(DRAFT_SCHEMA)
         self.cookie = "df_" + secrets.token_hex(8)
 
     def setup(self):
@@ -160,6 +180,9 @@ class Accounts:
 
     def scope(self, user, rows, action):
         members = self.members(user) if user["role"] != "조회자" else set()
+        if action == "workspace-tasks":
+            favorites = {r[0] for r in self.db.execute(
+                "SELECT task_id FROM task_favorite WHERE account_id=?", (user["id"],))}
         result = []
         for row in rows:
             if user["area"] not in ("*", row["area"]):
@@ -171,11 +194,62 @@ class Accounts:
                     task["can_edit"] = task["id"] in members
             else:
                 row["can_edit"] = row.get("task_id", row.get("id")) in members
+                if action == "workspace-tasks":
+                    row["favorite"] = row["id"] in favorites
             result.append(row)
         return result
 
+    def drafts(self, user):
+        if user["role"] == "조회자":
+            return []
+        return [dict(row=json.loads(row[0]), version=row[1]) for row in self.db.execute(
+            """SELECT payload,version FROM workspace_draft
+               WHERE account_id=? AND area=? AND payload IS NOT NULL ORDER BY rowid DESC""",
+            (user["id"], user["area"]))]
+
+    def save_draft(self, user, data):
+        key, version, row = data["id"], data["version"], data["row"]
+        if (not isinstance(key, str) or not re.fullmatch("[a-z0-9-]{1,80}", key)
+                or type(version) is not int or version < 0):
+            raise ValueError("초안 번호와 버전을 확인하세요.")
+        if row is not None and (not isinstance(row, dict) or row.get("id") != key
+                                or not isinstance(row.get("what"), str)
+                                or not isinstance(row.get("d"), str)):
+            raise ValueError("초안 내용을 확인하세요.")
+        payload = json.dumps(row, ensure_ascii=False) if row is not None else None
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if version == 0 and row is not None:
+                cursor = self.db.execute("""
+                    INSERT INTO workspace_draft(draft_id,account_id,area,version,payload)
+                    SELECT ?,?,?,1,? WHERE NOT EXISTS
+                    (SELECT 1 FROM workspace_record WHERE draft_id=?) ON CONFLICT DO NOTHING""",
+                    (key, user["id"], user["area"], payload, key))
+            else:
+                # Keep the id after deletion so stale tabs cannot recreate the draft.
+                cursor = self.db.execute("""
+                    UPDATE workspace_draft SET payload=?,version=version+1
+                    WHERE draft_id=? AND account_id=? AND area=? AND version=? AND payload IS NOT NULL""",
+                    (payload, key, user["id"], user["area"], version))
+            if cursor.rowcount != 1:
+                raise DraftConflict("다른 탭에서 변경하거나 삭제한 초안입니다.")
+        return dict(version=version + 1)
+
     def write(self, user, action, data):
+        if action == "task-favorite":
+            task_id, favorite = data.get("id"), data.get("favorite")
+            if type(task_id) is not int or type(favorite) is not bool:
+                raise ValueError("업무 번호와 즐겨찾기 상태를 확인하세요.")
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                self.visible(user, "task", task_id)
+                sql = ("INSERT INTO task_favorite(account_id,task_id) VALUES(?,?) ON CONFLICT DO NOTHING"
+                       if favorite else "DELETE FROM task_favorite WHERE account_id=? AND task_id=?")
+                self.db.execute(sql, (user["id"], task_id))
+            return {"id":task_id, "favorite":favorite}
         require(user["role"] != "조회자")
+        if action == "workspace-draft":
+            return self.save_draft(user, data)
         actor = user["name"]
         if action == "kpis":
             require(user["area"] in ("*", data["area"].strip()))
@@ -203,4 +277,4 @@ class Accounts:
             require(row.get("task_id") in members)
             self.visible(user,"task",row["task_id"])
             row["author"] = actor
-        return save_workspace_records(self.db,data)
+        return save_workspace_records(self.db,data,user)

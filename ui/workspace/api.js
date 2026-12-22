@@ -9,6 +9,8 @@ const workspaceApi = (() => {
     manage: (endpoint, data) => post(endpoint, data),
     changes: (kind, id) => get('management-history?kind=' + kind + '&id=' + encodeURIComponent(id)),
     backup: (path, data) => data ? post(path, data) : get(path),
+    favorite: (id,favorite) => post('task-favorite',{id,favorite}),
+    saveDraft: (id,version,row) => post('workspace-draft',{id,version,row}),
     tasks: () => get('workspace-tasks'),
     kpis: () => get('kpis'),
     history: date => get('workspace-history' + (date ? '?date=' + encodeURIComponent(date) : '')),
@@ -23,7 +25,8 @@ function dailyPayload(selected) {
       [taskPlanKey(row), row.rule === 1 ? row.next : '']
     ));
     return selected.map(row => ({
-      draft_id: row.id, work_date: row.d, task: draftTaskName(row), task_id: row.taskId, body: row.what,
+      draft_id: row.id, draft_version: draftBase.get(row.id)?.version,
+      work_date: row.d, task: draftTaskName(row), task_id: row.taskId, body: row.what,
       result: row.result, next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row), change_plan: Boolean(row.rule),
       author: row.who, owners: row.members, kind: types[row.type],
       method: row.method, memo: row.memo, url: row.url, mode: row.c?.mode,
