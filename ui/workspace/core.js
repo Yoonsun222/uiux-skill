@@ -28,15 +28,71 @@ if(!db) db = connectedWorkspace
 if (account) db.drafts = db.drafts.filter(row => row.taskId || row.t < 0);
 let page=0,date=today,focusId=-1,tab=0,filter=0,sort=0,chosen=new Set(),pick=new Set(),timer,search={q:'',scope:0,mode:-1,start:'',end:'',unit:'',sensor:'',step:'',recipe:''},groups=false,rev=0
 const T=db.tasks,L=db.logs,latest=t=>L.find(x=>x.t==t),draft=id=>db.drafts.find(o=>o.id===id),status=t=>tag(states[T[t].s],'c'+T[t].s,true),name=t=>T[t]?.n||'업무 미선택',tile=t=>`<span class="sq c${[2,0,4,3,5,1][t%6]}">${ic(symbols[t%8])}</span>`
+// Each tab only writes rows changed since it read them. An unchanged row in
+// a stale tab must never overwrite (or resurrect) another tab's work.
+const draftPrefix = 'df-draft:' + encodeURIComponent(key) + ':';
+const draftBase = new Map();
+let draftConflict = false;
+let draftStorageReady = false;
+function readDrafts(){
+  const rows = [];
+  for(let i=0;i<localStorage.length;i++){
+    const k = localStorage.key(i);
+    if(!k?.startsWith(draftPrefix)) continue;
+    const raw = localStorage.getItem(k);
+    if(raw === null) continue;
+    const {row,order} = JSON.parse(raw);
+    draftBase.set(row.id,{raw,order,json:JSON.stringify(row)});
+    rows.push({row,order});
+  }
+  // Keep legacy rows until every one of them has been persisted separately.
+  const legacy = db.drafts.filter(row=>!draftBase.has(row.id));
+  db.drafts = [...legacy,...rows.sort((a,b)=>b.order-a.order).map(item=>item.row)];
+  draftStorageReady = true;
+}
+if(account){
+  try { readDrafts(); } catch { local=false; }
+}
+function draftChangedElsewhere(id){
+  return localStorage.getItem(draftPrefix+id) !== (draftBase.get(id)?.raw ?? null);
+}
+function writeDrafts(){
+  if(!draftStorageReady) throw new Error('초안 저장소를 읽을 수 없습니다.');
+  const pending = new Map(db.drafts.map(row=>[row.id,row]));
+  let order = Date.now();
+  for(const item of draftBase.values()) order=Math.max(order,item.order);
+  draftConflict = false;
+  for(const id of new Set([...draftBase.keys(), ...Array.from(pending.keys()).reverse()])){
+    const row = pending.get(id);
+    const base = draftBase.get(id);
+    const json = JSON.stringify(row);
+    if(base && base.json===json) continue;
+    if(draftChangedElsewhere(id)){
+      draftConflict = true;
+      continue;
+    }
+    if(!row){
+      localStorage.removeItem(draftPrefix+id);
+      draftBase.delete(id);
+      continue;
+    }
+    const position = base?.order ?? ++order;
+    const raw = JSON.stringify({row,order:position});
+    localStorage.setItem(draftPrefix+id,raw);
+    draftBase.set(id,{raw,json,order:position});
+  }
+}
 let draftSavedAt = '';
 function draftSaveLabel() {
+  if(draftConflict) return '다른 탭에서 변경한 초안이 있어요. 이 탭의 내용을 복사한 후 새로고침하세요.';
   return local ? '브라우저 자동 저장' + (draftSavedAt ? ' 완료 · ' + draftSavedAt : '') :
     '자동 저장 실패 · 창을 닫기 전에 내용을 복사하세요';
 }
 function save(){
   try {
-    localStorage.setItem(key,JSON.stringify(db));
-    local = true;
+    if(account) writeDrafts();
+    localStorage.setItem(key,JSON.stringify(account ? {...db,drafts:[]} : db));
+    local = !draftConflict;
     draftSavedAt = new Date().toTimeString().slice(0,8);
   } catch { local = false; }
   const status = $('#draftSaveStatus');

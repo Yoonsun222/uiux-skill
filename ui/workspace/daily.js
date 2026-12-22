@@ -226,6 +226,19 @@ async function publish() {
   const confirmButton = dlg.querySelector('footer .pri');
 
   if (connectedWorkspace) {
+    // Recheck at confirmation time, including changes made while the dialog was open.
+    try {
+      if (selected.some(row => draftChangedElsewhere(row.id))) {
+        $('#err').textContent = '다른 탭에서 변경하거나 삭제한 초안입니다. 돌아가서 내용을 복사한 후 새로고침하세요.';
+        return;
+      }
+    } catch {
+      if (draftConflict) {
+        $('#err').textContent = draftSaveLabel();
+        return;
+      }
+      // A browser with storage disabled can still submit a new in-memory draft.
+    }
     const records = dailyPayload(selected);
     publishing = true;
     confirmButton.disabled = true;
