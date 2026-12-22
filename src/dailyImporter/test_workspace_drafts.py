@@ -20,6 +20,14 @@ class WorkspaceDrafts(unittest.TestCase):
     def save(self, version, row):
         return self.auth.write(self.user, "workspace-draft", dict(id="a", version=version, row=row))
 
+    def test_retry_after_lost_acknowledgement(self):
+        for version, row in enumerate((self.row, dict(self.row, what="편집"), None)):
+            saved = self.save(version, row)
+            self.assertEqual(self.save(version, row), saved)
+            with self.assertRaises(DraftConflict):
+                self.save(version, dict(self.row, what="다른 내용"))
+        self.assertEqual(self.auth.drafts(self.user), [])
+
     def test_scope_and_delete(self):
         self.assertEqual(self.save(0, self.row)["version"], 1)
         for change in (dict(id=2), dict(area="A"), dict(role="조회자")):
@@ -34,6 +42,21 @@ class WorkspaceDrafts(unittest.TestCase):
         self.assertEqual(self.auth.drafts(self.user), [])
         with self.assertRaises(DraftConflict):
             self.save(0, self.row)
+
+    def test_publish_requires_integer_version(self):
+        self.save(0, self.row)
+        for version in (True, "1", 1.0, 2**63):
+            with self.subTest(version=version), self.assertRaises(DraftConflict):
+                self.auth.write(self.user, "workspace-records", [dict(self.record, draft_version=version)])
+        self.assertEqual(self.auth.drafts(self.user), [dict(row=self.row, version=1)])
+
+    def test_delete_retry_does_not_allow_stale_publication(self):
+        self.save(0, self.row)
+        self.save(1, None)
+        self.assertEqual(self.save(1, None), dict(version=2))
+        with self.assertRaises(DraftConflict):
+            self.auth.write(self.user, "workspace-records", [dict(self.record, draft_version=1)])
+        self.assertEqual(workspace_history(self.db), [])
 
     def test_publish_is_atomic_and_versioned(self):
         self.save(0, self.row)

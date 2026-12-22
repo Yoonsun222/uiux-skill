@@ -1,19 +1,22 @@
 // Keep SQLite HTTP contracts separate from DOM rendering.
 const workspaceApi = (() => {
   const get = url => fetch(url, {cache:'no-store'});
-  const post = (url, value) => fetch(url, {
+  const post = (url, value, signal) => fetch(url, {
+    signal,
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(value)
   });
   return {
     create: (isTask, data) => post(isTask ? 'kpi-tasks' : 'kpis', data),
     manage: (endpoint, data) => post(endpoint, data),
     changes: (kind, id) => get('management-history?kind=' + kind + '&id=' + encodeURIComponent(id)),
+    activityLog: filters => post('activity-log',filters),
     backup: (path, data) => data ? post(path, data) : get(path),
     favorite: (id,favorite) => post('task-favorite',{id,favorite}),
-    saveDraft: (id,version,row) => post('workspace-draft',{id,version,row}),
+    saveDraft: (id,version,row) => post('workspace-draft',{id,version,row},AbortSignal.timeout(15000)),
     tasks: () => get('workspace-tasks'),
     kpis: () => get('kpis'),
     history: date => get('workspace-history' + (date ? '?date=' + encodeURIComponent(date) : '')),
+    historyPage: params => post('history-page',params),
     versions: id => get('workspace-versions?id=' + id),
     revise: (id,version,body,result,reason) => post('workspace-revise',{id,version,body,result,reason}),
     publish: records => post('workspace-records',records)

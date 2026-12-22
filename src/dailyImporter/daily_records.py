@@ -1,12 +1,10 @@
-import json, re
+import json
 from datetime import date
 
 from database import dump
+from activity_log import record_event
 from management import management_event
-
-
-class DraftConflict(ValueError):
-    """The same draft was already committed with different content."""
+from workspace_drafts import DraftConflict, consume_draft, valid_draft_id
 
 
 def same_submission(existing, work_date, task_id, record, change_plan):
@@ -33,7 +31,7 @@ def save_workspace_records(db, rows, user=None):
         if not isinstance(row, dict):
             raise ValueError("기록 형식을 확인하세요.")
         draft_id = row.get("draft_id", "")
-        if not isinstance(draft_id, str) or not re.fullmatch(r"[a-z0-9-]{1,80}", draft_id):
+        if not valid_draft_id(draft_id):
             raise ValueError("초안 번호를 확인하세요.")
         work_date = row.get("work_date")
         if not isinstance(work_date, str) or date.fromisoformat(work_date).isoformat() != work_date:
@@ -54,11 +52,12 @@ def save_workspace_records(db, rows, user=None):
         task_id = row.get("task_id")
         if task_id is not None and (type(task_id) is not int or task_id < 1):
             raise ValueError("연결할 업무를 확인하세요.")
-        prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True))
+        prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True,
+                         row.get("draft_version")))
     inserted = 0
     with db:
         db.execute("BEGIN IMMEDIATE")
-        for row, (draft_id, work_date, record, task_id, change_plan) in zip(rows, prepared):
+        for draft_id, work_date, record, task_id, change_plan, version in prepared:
             existing = db.execute(
                 "SELECT work_date,task_id,payload FROM workspace_record WHERE draft_id=?", (draft_id,)
             ).fetchone()
@@ -67,16 +66,7 @@ def save_workspace_records(db, rows, user=None):
                     raise DraftConflict("이미 다른 내용으로 저장된 초안이 있어요. 이번 요청은 취소했고 초안은 유지했습니다. 저장된 기록을 확인하세요.")
                 continue
             if user is not None:
-                version = row.get("draft_version")
-                if version is not None:
-                    removed = db.execute("""
-                        UPDATE workspace_draft SET payload=NULL,version=version+1
-                        WHERE draft_id=? AND account_id=? AND area=? AND version=? AND payload IS NOT NULL""",
-                        (draft_id, user["id"], user["area"], version))
-                    if removed.rowcount != 1:
-                        raise DraftConflict("다른 탭에서 변경하거나 삭제한 초안입니다.")
-                elif db.execute("SELECT 1 FROM workspace_draft WHERE draft_id=?", (draft_id,)).fetchone():
-                    raise DraftConflict("초안 버전을 확인할 수 없습니다. 새로고침하세요.")
+                consume_draft(db, user, draft_id, version)
             record["change_plan"] = change_plan
             if task_id is not None:
                 task = db.execute(
@@ -93,13 +83,18 @@ def save_workspace_records(db, rows, user=None):
                     next_status = "진행 중" if task["status"] == "미착수" else task["status"]
                     db.execute("UPDATE task SET next_plan=?,status=? WHERE id=?",
                                (record["next_action"], next_status, task_id))
+                    record_event(db,"업무",record["author"],"Daily 업무 반영",f"#{task_id} {task['title']}",
+                                 {"상태":task["status"],"다음 계획":task["next_plan"]},
+                                 {"상태":next_status,"다음 계획":record["next_action"]})
                     management_event(db, "task", task_id, "Daily 저장", record["author"], {
                         "status": next_status, "next_plan": record["next_action"],
                     })
-            db.execute(
+            saved = db.execute(
                 "INSERT INTO workspace_record(draft_id,work_date,payload,task_id) VALUES(?,?,?,?)",
                 (draft_id, work_date, dump(record), task_id),
             )
+            record_event(db,"Daily",record["author"],"Daily 확정",
+                         f"#{saved.lastrowid} {work_date} · {record['task']}")
             inserted += 1
     return {"saved": inserted, "unchanged": len(prepared) - inserted}
 
@@ -141,6 +136,9 @@ def revise_workspace_record(db, data):
         record = json.loads(row["payload"])
         if record.get("body") == body and record.get("result") == result:
             raise ValueError("변경한 내용이 없어요.")
+        record_event(db,"Daily",data.get("editor"),"Daily 정정",f"#{record_id} {record['task']} · v{version+1}",
+                     {"수행 내용":record["body"],"결과":record.get("result","")},
+                     {"수행 내용":body,"결과":result},reason)
         record.update(body=body, result=result)
         db.execute(
             "INSERT INTO workspace_record_history(record_id,version,previous_payload,reason,editor) VALUES(?,?,?,?,?)",
@@ -150,14 +148,31 @@ def revise_workspace_record(db, data):
     return {"version": version + 1}
 
 
-def workspace_history(db, work_date=None):
+def workspace_history(db, work_date=None, *, ids=None, task=None, area="*"):
+    def filters(alias, identity, task_column, area_column, sign):
+        clauses, args = [], []
+        for column, value in ((alias+".work_date", work_date), (task_column, task),
+                              (area_column, None if area == "*" else area)):
+            if value is not None:
+                clauses.append(column+"=?")
+                args.append(value)
+        if ids is not None:
+            keys = [key*sign for key in ids if key*sign > 0]
+            if not keys:
+                return "0", []
+            clauses.append(identity+" IN ("+",".join("?" for _ in keys)+")")
+            args.extend(keys)
+        return " AND ".join(clauses) or "1", args
+
+    where, args = filters("d", "d.activity_id", "a.task_id", "d.area", 1)
     imported = [
         dict(row, origin="이관", conditions=json.loads(row["conditions"]))
         for row in db.execute(
             "SELECT d.*, a.task_id FROM daily_people d JOIN activity a ON a.id=d.activity_id "
-            "WHERE (? IS NULL OR d.work_date=?) ORDER BY d.activity_id DESC", (work_date, work_date)
+            f"WHERE {where} ORDER BY d.activity_id DESC", args
         )
     ]
+    where, args = filters("r", "r.id", "r.task_id", "t.area", -1)
     native = [
         dict(json.loads(row["payload"]), origin="Daily", activity_id=-row["id"],
              work_date=row["work_date"], version=row["version"], task_id=row["task_id"],
@@ -165,8 +180,7 @@ def workspace_history(db, work_date=None):
         for row in db.execute(
             "SELECT r.*, COALESCE((SELECT MAX(h.version) FROM workspace_record_history h "
             "WHERE h.record_id=r.id), 1) AS version, t.kpi_no, t.area FROM workspace_record r "
-            "LEFT JOIN task t ON t.id=r.task_id WHERE (? IS NULL OR r.work_date=?) ORDER BY r.id DESC",
-            (work_date, work_date)
+            f"LEFT JOIN task t ON t.id=r.task_id WHERE {where} ORDER BY r.id DESC", args
         )
     ]
     return sorted(native + imported, key=lambda row: row["work_date"], reverse=True)

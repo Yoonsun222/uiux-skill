@@ -14,10 +14,12 @@
 ## 현재 경계
 
 - 브라우저는 `ui/DeepFlow_v5.html`에서 `ui/workspace/`의 일반 스크립트와 CSS를 읽는다. 단독 파일 실행을 유지하기 위해 로드 순서와 전역 함수는 남아 있다. 배포할 때 HTML과 하위 폴더를 함께 복사한다.
+- `draft-storage.js`가 브라우저 초안 이전, 탭 간 동기화, 저장 재시도와 상태 표시를 담당한다. `core.js` 다음에 불러온다.
+- `workspace_drafts.py`가 SQLite 초안 조회·저장·삭제에 계정과 영역을 적용하고 변경 시 버전을 확인한다. 자동 저장은 `Accounts.save_draft`, 일괄 확정은 `save_workspace_records`가 트랜잭션을 관리한다.
 - `api.js`가 업무 화면의 HTTP 요청과 Daily 초안 변환을 담당한다. `daily.js`는 입력, `records.js`는 기록 조회와 수정, `search.js`는 검색, `home.js`, `tasks.js`, `kpi.js`는 화면별 표시를 담당한다. 계정·Excel 이관 화면의 HTTP 처리는 별도다.
 - `src/dailyImporter/run.py`는 HTTP 경로와 세션 확인을 담당한다. `accounts.py`가 역할·열람 영역·업무 참여를 검사한다. 기존 명령행 도구와 테스트의 `store.py` 호출은 유지한다.
 - `database.py`는 SQLite 연결과 스키마·뷰, `management.py`는 KPI·업무·변경 이력, `daily_records.py`는 확정·수정·통합 조회, `import_review.py`는 Excel 검토·승인을 맡는다.
-- 서버는 단일 PC용이다. HTTP 요청 순차 처리, 전체 이력 조회 후 필터링, 전역 화면 상태는 그대로다. 이 분리는 동시 접속 성능 개선이나 사내 배포 검증을 포함하지 않는다.
+- 서버는 단일 PC용이며 HTTP 요청을 순차 처리한다. `history_query.py`가 열람 영역을 적용해 분석 탐색 목록, Daily 달력, 업무별 이력을 조회한다. 분석 탐색은 100건씩 반환하며 비교 선택 기록을 별도로 확인한다. [저장 구조 검토와 조회 측정](14_DeepFlow_저장구조와_조회성능.md)을 참고한다.
 
 ## 실제 데이터와 예시 구분
 
@@ -38,5 +40,5 @@
 1. 같은 업무의 Step 추가, 원래 조건 재사용, 과거 기록 정정 사례에서 유지할 ID와 이력 기준을 먼저 정한다.
 2. 현재 비교 조건은 `api.js`에서 두 값을 문자열로 합쳐 보낸다. 구분 기호가 실제 값에도 들어갈 수 있다. 원문을 보존하고 확실하지 않은 과거 값을 임의 분리하지 않는다.
 3. 새 테이블과 이관 규칙을 복사본에 적용하고 `daily_records.py`에서 기존 조회 형식을 유지할 수 있는지 확인한다. `workspace_history`의 이관 활동 양수 ID와 Daily 음수 ID, 업무 연결과 버전 순서를 검증한다.
-4. 백업 검사는 현재 스키마와 일치를 요구한다. `workspace_draft`만 없는 구조와 `workspace_draft`·`task_favorite`가 모두 없는 구조는 임시 사본에 누락 테이블을 추가한 후 검증한다. 두 경로는 `test_favorites.py`에서 복구 시험을 한다. 변경 전 백업과 실행 코드도 함께 보관한다.
+4. 백업 검사는 현재 스키마와 일치를 요구한다. 활동 이력 도입 전의 `activity_log`가 없는 백업과 기존 `workspace_draft` 또는 `workspace_draft`·`task_favorite`가 없는 구조는 임시 사본에 누락 테이블을 추가한 후 검증한다. `test_favorites.py`, `test_activity_log.py`에서 복구 시험을 한다. 변경 전 백업과 실행 코드도 함께 보관한다.
 5. 계정별 조회 범위, 원문과 수정 이력, 홈의 고유 업무 수, 검색 결과, 복구 후 참조 관계를 비교한 뒤 실제 DB에 적용한다.

@@ -20,6 +20,10 @@ output{display:block;color:#a63d24;margin:8px 0}.tasks{max-height:225px;overflow
   .compact .primary{width:100%;margin-top:8px}
   form[data-action=create],form[data-action=update]{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;align-items:end}
   form :is(p,output,.tasks,button){grid-column:1/-1}form button{justify-self:end}
+  .directoryTools{margin:12px 0 18px;display:flex;align-items:end;gap:14px}
+  .directoryTools label{flex:1;margin:0;font-size:14px}
+  .directoryTools output{color:#50607a;padding:10px 0;margin:0}
+  details[data-member] summary:hover{color:#5145ce}
 }
 </style>
 <main><header><strong>DeepFlow</strong><nav></nav></header><div id="content"></div></main>
@@ -62,6 +66,30 @@ async function loadDirectory(){
   }
   content.insertAdjacentHTML('beforeend',panel('사용자 관리 · '+users.length+'명','<p>기존 업무는 참여자를 지정해야 편집할 수 있습니다. 다른 계정의 설정을 저장하면 해당 사용자는 다시 로그인해야 합니다.</p>'+
     '<details><summary>+ 계정 발급</summary>'+form('create',identity+access()+pass('임시 비밀번호 · 12자 이상'),'계정 발급')+'</details>'+users.map(account).join('')));
+  const forms=[...content.querySelectorAll('form[data-action=update]')];
+  const byId=new Map(users.map(item=>[item.id,item]));
+  const members=forms.map(form=>{
+    const info=byId.get(Number(form.dataset.id));
+    const details=form.closest('details');
+    details.dataset.member=info.id;
+    return {details,text:[info.name,info.login,info.role,info.area].join(' ').toLowerCase()};
+  });
+  members[0]?.details.insertAdjacentHTML('beforebegin',
+    '<div class="directoryTools"><label>계정 검색<input id="directoryQuery" type="search" placeholder="이름, 로그인 ID, 역할, 업무 영역"></label>'+
+    '<output id="directoryCount"></output></div>');
+  const query=document.querySelector('#directoryQuery');
+  if(query){
+    query.oninput=()=>{
+      const term=query.value.trim().toLowerCase();
+      let count=0;
+      for(const {details,text} of members){
+        details.hidden=!text.includes(term);
+        if(!details.hidden) count++;
+      }
+      document.querySelector('#directoryCount').textContent=count ? count+'명 표시' : '일치하는 계정이 없습니다.';
+    };
+    query.oninput();
+  }
   for(const area of document.querySelectorAll('[data-action=update] [name=area]')){
     area.oninput=()=>{for(const box of area.form.querySelectorAll('[name=tasks]')){
       box.disabled=area.value.trim()!=='*' && area.value.trim()!==box.dataset.area;

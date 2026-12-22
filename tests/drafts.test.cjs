@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
-const core = readFileSync(path.join(__dirname, '../ui/workspace/core.js'), 'utf8');
+const core = ['core.js', 'draft-storage.js']
+  .map(file => readFileSync(path.join(__dirname, '../ui/workspace', file), 'utf8'))
+  .join('\n');
 
 function browser() {
   const data = new Map();

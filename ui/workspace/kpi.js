@@ -42,8 +42,8 @@ async function loadKpis() {
     const rows = await response.json();
     rows.sort((a,b) => taskCollator.compare(a.no,b.no));
     managedKpis = rows;
-    panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>' +
-      (rows.map(row => {
+    panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>';
+    appendPages(panel, rows, visible=>visible.map(row => {
         const label = '#' + row.no + ' · ' + row.title;
         const tasks = row.tasks.map(task => '<li><div class="between"><span>' + esc(task.title) + '　' + taskStateLabel(task.status) + '</span>' +
           B('기록 보기', 'openKpiTaskRecords(' + Number(task.id) + ',' + JSON.stringify(task.title) + ')', 'link',
@@ -54,7 +54,7 @@ async function loadKpis() {
           '</div></div><p class="muted">' + esc(row.area + ' · ' + (row.closed_on ? '종료' : '운영 중')) + '</p>' +
           kpiPlanSummary(row) + (tasks ? '<ul class="sp">' + tasks + '</ul>' : '<p class="muted sp">등록된 업무가 없어요.</p>') + '</article>';
       }).join('') ||
-        empty('등록된 KPI가 없어요.'));
+        empty('등록된 KPI가 없어요.'), 30);
   } catch {
     panel.innerHTML = empty('KPI 목록을 불러오지 못했어요.') + B('다시 불러오기', 'loadKpis()', 'btn sp');
   }
@@ -115,7 +115,7 @@ async function openKpiTaskRecords(taskId, title, context = '', overview = '', ac
   modal(esc(title), (context ? '<p class="muted">' + esc(context) + '</p>' : '') +
     overview + '<section class="top" id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>', actions);
   const panel = $('#taskRecords');
-  await loadApproved();
+  await loadApproved(1,taskId);
   const records = approvedRows.filter(row => row.task_id === taskId);
   panel.innerHTML = approvedStatus ? empty(approvedStatus) :
     '<h3>Daily 기록 · ' + records.length + '건</h3>' +

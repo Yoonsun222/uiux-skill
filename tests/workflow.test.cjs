@@ -52,12 +52,14 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.ok(url,'local server did not start');
   browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   const errors = [];
+  let checkingBadUpload = false;
   async function open(context) {
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => {
       if (m.type()!=='error') return;
+      if (checkingBadUpload && m.location().url.endsWith('/upload') && m.text().includes('400')) return;
       if (m.location().url.endsWith('/workspace-draft') && m.text().includes('409 (Conflict)')) return;
       errors.push(m.text());
     });
@@ -97,6 +99,13 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   // Import through the review page and check the approval boundary in search.
   const review = await open(admin.context());
   await review.goto(new URL('.',url).href);
+  checkingBadUpload = true;
+  await review.locator('input[name=daily]').setInputFiles({name:'incomplete.xlsx',
+    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('incomplete')});
+  await review.click('#submit');
+  await review.locator('#err').filter({hasText:'Excel 파일을 열 수 없습니다'}).waitFor();
+  checkingBadUpload = false;
+  await review.click('#err');
   const workbook = execFileSync(process.env.DFPY || 'python',
     ['-c','import sys,demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
     {cwd:join(__dirname,'../src/dailyImporter'),windowsHide:true});
@@ -131,10 +140,23 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   const flushDrafts = page => page.evaluate(() => navigator.locks.request(draftPrefix, () => {}));
   await flushDrafts(analyst);
   assert.match(await analyst.locator('#draftSaveStatus').innerText(),/DB 자동 저장/);
+  // Drop only the response, after SQLite has accepted the edit.
+  await analyst.route('**/workspace-draft',async route=>{
+    const result=await route.fetch();
+    assert.equal(result.status(),200);
+    await route.fulfill({status:200,contentType:'application/json',body:'{'});
+  },{times:1});
+  await analyst.locator('.entry textarea').first().fill('응답 유실 후 복구');
+  await flushDrafts(analyst);
+  assert.match(await analyst.locator('#draftSaveStatus').innerText(),/실패/);
+  await click(analyst,'초안 저장 재시도');
+  await flushDrafts(analyst);
+  assert.match(await analyst.locator('#draftSaveStatus').innerText(),/DB 자동 저장 완료/);
   await analyst.evaluate(() => localStorage.clear());
   const other = await open(context);
   await click(other,'이어서 작성');
   const text = page => page.locator('.entry textarea').first();
+  assert.equal(await text(other).inputValue(),'응답 유실 후 복구');
   // Queue both writes before either tab can read the shared storage.
   await analyst.evaluate(() => new Promise(ready => {
     navigator.locks.request(draftPrefix, () => new Promise(release => {
@@ -187,6 +209,10 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await close(analyst);
   await click(analyst,'기록 추가');
   await rows.first().locator('select[data-draft-task]').selectOption({label:'전압 편차 분석'});
+  await rows.first().getByText('이전 기록',{exact:true}).click();
+  await analyst.locator('#previousFields input').first().check();
+  await analyst.click('#applyPrevious');
+  assert.equal(await text(analyst).inputValue(),'전압 검증 2차');
   await text(analyst).fill('재측정');
   await rows.first().locator('textarea').nth(1).fill('안정');
   await rows.first().getByText('행 저장').click();
@@ -242,6 +268,20 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await nav(admin,'설정');
   await admin.locator('#backupList').getByText(/매일 09:00/).waitFor();
   await admin.locator('#backupList').getByText('정기 백업',{exact:true}).waitFor();
+  await nav(analyst,'설정');
+  assert.equal(await analyst.getByText('활동 및 변경 이력',{exact:true}).count(),0);
+  await click(admin,'활동 및 변경 이력');
+  const log = admin.locator('#activityLog');
+  await log.getByText('KPI 종료',{exact:true}).waitFor();
+  await log.locator('[name=kind]').selectOption('Daily');
+  await log.locator('[name=actor]').fill('이');
+  await log.getByText('조회',{exact:true}).click();
+  await log.getByText('총 3건',{exact:true}).waitFor();
+  await log.getByText('Daily 정정',{exact:true}).click();
+  await log.getByText('전압 검증 1차',{exact:true}).waitFor();
+  await log.getByText('전압 검증 2차',{exact:true}).waitFor();
+  assert.equal(await log.getByText('두 번째 탭 메모').count(),0);
+  await close(admin);
   await click(admin,'지금 백업');
   await admin.locator('#backupList tr').filter({hasText:'수동 백업'}).getByRole('button').click();
   await nav(analyst,'Daily');
@@ -259,7 +299,10 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.equal(await text(analyst).inputValue(),'두 번째 탭 메모');
   await nav(analyst,'분석 탐색');
   await analyst.fill('#query','QA 원본 대조 완료');
-  await analyst.locator('#approvedPanel').getByText('해당하는 저장 기록이 없어요.').waitFor();
+  await analyst.locator('#approvedPanel').getByText('해당하는 저장 기록이 없어요.').waitFor().catch(async error=>{
+    console.error(await analyst.locator('#approvedPanel').innerText(),errors);
+    throw error;
+  });
   assert.equal(await analyst.locator('#approvedPanel').getByText('QA 원본 대조 완료').count(),0);
   await nav(admin,'분석 탐색');
   await admin.fill('#query','QA 원본 대조 완료');
@@ -272,6 +315,9 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await close(admin);
   await nav(admin,'설정');
   const safety = admin.locator('#backupList tr').filter({hasText:'복구 전 자동 백업'});
+  await click(admin,'활동 및 변경 이력');
+  await log.getByText('DB 복구',{exact:true}).waitFor();
+  await close(admin);
   await safety.getByRole('button').click();
   await dialog(admin).getByText(/개인 초안 1건/).waitFor();
   await admin.fill('#restoreWord','복구');

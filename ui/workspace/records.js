@@ -18,7 +18,7 @@ function updateComparison(){
   if(!tray) return;
   tray.hidden = !selectedRecords.size || !!approvedStatus;
   if(tray.hidden) return;
-  const byId = new Map(approvedRows.map(row=>[row.activity_id,row]));
+  const byId = new Map([...comparedRows,...approvedRows].map(row=>[row.activity_id,row]));
   tray.innerHTML='<small>선택 순서</small>'+Array.from(selectedRecords,id=>{
     const row=byId.get(id);
     const label=row.work_date+' · '+row.task+' · '+referenceLabel(row);
@@ -72,7 +72,7 @@ function comparisonRows(records){
 }
 
 function compareRecords(){
-  const byId=new Map(approvedRows.map(row=>[row.activity_id,row]));
+  const byId=new Map([...comparedRows,...approvedRows].map(row=>[row.activity_id,row]));
   const records=Array.from(selectedRecords,id=>byId.get(id)).filter(Boolean);
   if(records.length<2) return msg('두 건 이상 선택하세요.');
   const rows=comparisonRows(records);
@@ -96,41 +96,50 @@ function compareRecords(){
   draw();
 }
 
-async function loadApproved() {
+let historyInfo = {};
+let searchTimer;
+let comparedRows = [];
+function searchApproved(){
+  clearTimeout(searchTimer);
+  ++approvedRequest;
+  approvedStatus = 'SQLite 기록을 불러오는 중…';
+  displayApproved();
+  searchTimer = setTimeout(()=>{ if(page===4) loadApproved(); }, search.q ? 120 : 0);
+}
+
+async function loadApproved(number=1,task=null) {
+  clearTimeout(searchTimer);
   const request = ++approvedRequest;
+  const currentPage = page;
+  if(page===4 && task===null && search.start && search.end && search.start>search.end){
+    approvedStatus='종료일을 시작일과 같거나 이후로 선택하세요.';
+    displayApproved();
+    return;
+  }
+  const params = task!==null ? {task} : page===1 ? {day:date} :
+    {...search,page:number,selected:[...selectedRecords]};
+  approvedStatus = 'SQLite 기록을 불러오는 중…';
+  displayApproved();
   try {
-    const response = await workspaceApi.history();
+    const response = await workspaceApi.historyPage(params);
+    const info = await response.json();
     if (!response.ok) throw new Error();
-    const rows = await response.json();
-    if (request !== approvedRequest) return;
-    approvedRows = rows;
-    const allowed = new Set(rows.map(row=>row.activity_id));
-    for(const id of selectedRecords) if(!allowed.has(id)) selectedRecords.delete(id);
+    if (request !== approvedRequest || currentPage!==page) return;
+    historyInfo = info;
+    approvedRows = info.rows;
+    if(info.selected){
+      comparedRows = info.selected;
+      const allowed = new Set(comparedRows.map(row=>row.activity_id));
+      for(const id of selectedRecords) if(!allowed.has(id)) selectedRecords.delete(id);
+    }
     approvedStatus = '';
   } catch {
-    if (request !== approvedRequest) return;
+    if (request !== approvedRequest || currentPage!==page) return;
     approvedRows = [];
+    historyInfo = {};
     approvedStatus = 'SQLite 기록을 불러오지 못했어요.';
   }
   displayApproved();
-}
-
-function matchesApproved(row) {
-  const s = search;
-  if ((s.start && row.work_date < s.start) || (s.end && row.work_date > s.end)) return false;
-  if (s.mode >= 0 && s.mode !== row.mode) return false;
-  const dimensions = [['unit','호기'], ['recipe','Recipe'], ['step','Step'], ['sensor','Sensor']];
-  for (const [input, field] of dimensions) {
-    const values = String(row.conditions[field] || '').toLowerCase().split(/[,/]/).map(value => value.trim());
-    if (s[input] && !s[input].toLowerCase().split(',').every(term => values.includes(term.trim()))) return false;
-  }
-  const conditions = Object.entries(row.conditions).map(pair => pair.join(' ')).join(' ');
-  const result = [row.observation, row.result].join(' ');
-  const text = s.scope === 1 ? conditions : s.scope === 2 ? result :
-    [row.task, row.body, result, conditions, row.next_action, row.area, row.author, row.owners,
-      row.sheet, row.cell, row.method, row.memo, row.kind, row.kpi_no && '#' + row.kpi_no, row.related_kpis].join(' ');
-  return (s.scope !== 1 || !!conditions) &&
-    s.q.toLowerCase().trim().split(/\s+/).every(term => text.toLowerCase().includes(term));
 }
 
 function approvedPanel() {
@@ -143,24 +152,26 @@ function displayApproved() {
   if (page === 1) {
     for (const count of main.querySelectorAll('[data-record-day]')) {
       count.textContent = approvedStatus ? '—' :
-        approvedRows.filter(row => row.work_date === count.dataset.recordDay).length + '건';
+        (historyInfo.counts?.[count.dataset.recordDay] || 0) + '건';
     }
   }
-  const rows = approvedRows.filter(row => page === 1 ? row.work_date === date : matchesApproved(row));
-  const latestDate = approvedRows[0]?.work_date;
+  const rows = approvedRows;
+  const latestDate = historyInfo.latest;
   const jump = page === 1 && latestDate && latestDate !== date ?
-    B('최근 저장 업무일 · ' + esc(latestDate), 'changeDate(approvedRows[0].work_date)', 'link') : '';
-  const entries = rows.map(page===4 ? selectableEntry : approvedEntry).join('');
+    B('최근 저장 업무일 · ' + esc(latestDate), 'changeDate(historyInfo.latest)', 'link') : '';
   panel.innerHTML = '<div class="between"><h2>저장된 기록' +
-    (approvedStatus ? '' : ' · ' + rows.length + '건') + '</h2><div>' + jump +
+    (approvedStatus ? '' : ' · ' + historyInfo.total + '건') + '</h2><div>' + jump +
     B('새로고침', 'loadApproved()', 'link') + '</div></div>' +
     (page===4 ? '<div class="row sp" id="comparisonTray" hidden></div>' : '') +
-    (approvedStatus ? empty(approvedStatus) : entries || empty('해당하는 저장 기록이 없어요.'));
+    (approvedStatus ? empty(approvedStatus) : rows.length ? '' : empty('해당하는 저장 기록이 없어요.'));
+  if(!approvedStatus && rows.length) appendPages(panel,rows,
+    visible=>visible.map(page===4 ? selectableEntry : approvedEntry).join(''),
+    historyInfo.size || 100, page===4 ? {total:historyInfo.total,page:historyInfo.page,load:loadApproved} : null);
   if(page===4) updateComparison();
 }
 
 function approvedEntry(row) {
-  return     '<div class="box">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
+  return '<div class="box recordItem">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
     '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, recordSource(row)].filter(Boolean).join(' · ')) +
     '</small><p class="note">' + esc(row.body) + '</p></div>'
 }
@@ -219,6 +230,7 @@ async function saveDailyRevision(event, id, version) {
     if (row) Object.assign(row, {body, result, version: saved.version});
     displayApproved();
     openApproved(id);
+    if(page===4) loadApproved(historyInfo.page);
     msg('수정 내용을 저장했어요.');
   } catch {
     $('#err').textContent = '수정 내용을 저장하지 못했어요. 연결을 확인하세요.';

@@ -6,7 +6,7 @@
     const headers = new Headers(options.headers);
     if (nonce) headers.set('X-DeepFlow',nonce);
     const response = await request(path,{...options,headers});
-    if (response.status === 401) location.replace('workspace');
+    if (response.status === 401 && !window.hasPendingDaily?.()) location.replace('workspace');
     return response;
   };
   const channel = new BroadcastChannel('df-session-'+location.pathname.split('/')[1]);

@@ -10,6 +10,9 @@ import patterns
 from accounts import Accounts, require
 from backups import Backups, BackupSchedule
 from daily_records import DraftConflict
+from history_query import history_page
+from incidents import Incidents
+from activity_log import activity_page, record_event
 from store import (
     connect, upload, decide, preview, resplit, dump,
     workspace_history, workspace_record_versions, list_kpis, list_workspace_tasks,
@@ -85,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
                     require(user and self.headers.get("X-DeepFlow") == nonce)
                     if op == "logout":
                         accounts.sessions.pop(sid,None)
+                        with db:
+                            record_event(db,"계정",user["name"],"로그아웃",user["login"])
                     else:
                         accounts.manage(user,data)
                 return self.reply("{}")
@@ -114,7 +119,7 @@ class Handler(BaseHTTPRequestHandler):
             if action != "report":
                 require(self.headers.get("X-DeepFlow") == nonce)
             if action in ("upload","split","save","jobs","patterns","data","daily","report","directory",
-                          "backups","backup-preview","backup-restore"):
+                          "backups","backup-preview","backup-restore","activity-log"):
                 require(user["role"] == "관리자")
             if not post:
                 if action == "backups":
@@ -150,7 +155,7 @@ class Handler(BaseHTTPRequestHandler):
                     accounts.record(user, int(parse_qs(path.query)["id"][0]))
                     result = workspace_record_versions(db, int(parse_qs(path.query)["id"][0]))
                 elif action == "workspace-history":
-                    result = workspace_history(db, parse_qs(path.query).get("date", [None])[0])
+                    result = workspace_history(db, parse_qs(path.query).get("date", [None])[0], area=user["area"])
                 elif action == "daily":
                     result = [
                         dict(r)
@@ -165,15 +170,22 @@ class Handler(BaseHTTPRequestHandler):
                 if n < 0 or n > 80 * 1024**2:
                     raise ValueError("요청은 합계 80MB 미만으로 나눠 주세요.")
                 body = self.rfile.read(n)
-                if action == "backups":
-                    result = backups.create()
+                if action == "activity-log":
+                    result = activity_page(db,user,json.loads(body))
+                elif action == "history-page":
+                    result = history_page(db, user["area"], json.loads(body))
+                    for field in ("rows", "selected"):
+                        if field in result:
+                            result[field] = accounts.scope(user,result[field],"workspace-history")
+                elif action == "backups":
+                    result = backups.create(actor=user["name"])
                 elif action == "backup-preview":
                     result = backups.preview(json.loads(body)["name"])
                 elif action == "backup-restore":
                     data = json.loads(body)
                     if data.get("confirmation") != "복구":
                         raise ValueError("복구 확인 문구를 입력하세요.")
-                    result = backups.restore(data["name"])
+                    result = backups.restore(data["name"],actor=user["name"])
                     accounts.sessions.clear()
                 elif action == "upload":
                     msg = BytesParser(policy=default).parsebytes(
@@ -204,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
                         parts["daily"].get_filename(),
                         parts["daily"].get_payload(decode=True),
                         parts["master"].get_payload(decode=True) if "master" in parts else b"",
-                        cfg,
+                        cfg, actor=user["name"],
                     )
                 elif action in ("kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records","task-favorite","workspace-draft"):
                     result = accounts.write(user,action,json.loads(body))
@@ -219,10 +231,17 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(dump(result))
         except DraftConflict as e:
             self.reply(dump({"error": str(e)}), status=409)
-        except PermissionError:
+        except ConnectionError:
+            # The client has disconnected. Never attempt a second response.
+            self.close_connection = True
+        except PermissionError as e:
+            if e.errno is not None:
+                status, problem = incidents.describe(action, e)
+                return self.reply(dump(problem), status=status)
             self.reply(dump({"error":"권한이 없거나 세션이 변경됐어요. 로그인과 업무 참여 여부를 확인하세요."}),status=403)
         except Exception as e:
-            self.reply(dump({"error": str(e) or type(e).__name__}), status=400)
+            status, problem = incidents.describe(action, e)
+            self.reply(dump(problem), status=status)
 
 
 if __name__ == "__main__":
@@ -238,6 +257,7 @@ if __name__ == "__main__":
     path = args.db or Path(__file__).with_name(
         "demo.sqlite3" if args.demo else "deepflow.sqlite3"
     )
+    incidents = Incidents(path)
     db = connect(path)
     accounts = Accounts(db)
     backups = Backups(db, path)
@@ -248,7 +268,7 @@ if __name__ == "__main__":
             upload(db, "합성 Daily.xlsx", *varied())
     token = secrets.token_urlsafe(24)
     server = WorkspaceServer(("127.0.0.1", args.port), Handler)
-    server.schedule = BackupSchedule(backups, args.backup_hour)
+    server.schedule = BackupSchedule(backups, args.backup_hour, incidents)
     host = "127.0.0.1:" + str(server.server_port)
     url = "http://" + host + "/" + token + "/"
     if args.workspace:

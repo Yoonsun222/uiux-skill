@@ -1,20 +1,22 @@
-# PC workflow checks
+# DeepFlow CI and PC workflow checks
 
-Run from the repository root with Node 24. The draft unit tests only use built-in modules.
+[DeepFlow CI](../.github/workflows/ci.yml) runs on Windows for pushes, pull requests and manual runs. It stops at the first failed step. Check the failed step in GitHub Actions for the test name and traceback. A new run for the same event and ref cancels the older run.
 
-```powershell
-node --test tests/drafts.test.cjs
-```
+## Run locally
 
-The browser test uses Playwright 1.60.0 with Chromium and the Python environment described in src/dailyImporter/README.md. To keep test tools separate from the application, install them in a user-local directory.
+Use Python 3.14 and Node 24. Run these PowerShell commands from the repository root. Skip venv creation if the project environment already exists.
 
 ```powershell
-$tools = Join-Path $env:LOCALAPPDATA 'DeepFlow-QA'
-npm install --prefix $tools playwright@1.60.0
-$env:NODE_PATH = Join-Path $tools 'node_modules'
-node "$env:NODE_PATH/playwright/cli.js" install chromium
+python -m venv src/dailyImporter/.venv
 $env:DFPY = (Resolve-Path src/dailyImporter/.venv/Scripts/python.exe).Path
-node --test tests/workflow.test.cjs
+$env:PYTHONUTF8 = '1'
+& $env:DFPY -m pip install -r src/dailyImporter/requirements.txt
+& $env:DFPY -m unittest discover -s src/dailyImporter -v
+npm ci --prefix tests --no-audit
+node tests/node_modules/playwright/cli.js install --only-shell chromium
+node --test tests/*.test.cjs
 ```
 
-Set CHROMIUM_PATH to use an existing Chromium executable. The workflow creates a temporary database, runs a local server on a random port, uses two isolated accounts, and removes its own temporary directory at the end.
+The lockfile pins Playwright for the tests. Set `CHROMIUM_PATH` only to override its bundled browser. The browser tests use temporary databases, synthetic data and local servers on random ports. They cover three desktop resolutions, administrator and analyst workflows, concurrent drafts and recovery.
+
+For a quick check with Node alone, run `node --test tests/drafts.test.cjs tests/compare.test.cjs`. The separate performance benchmark is excluded from CI.

@@ -1,12 +1,12 @@
 """Local accounts, scoped views and server-side authorization for DeepFlow."""
 import hashlib
 import hmac
-import json
 import re
 import secrets
 import time
 from http.cookies import SimpleCookie
-from daily_records import DraftConflict
+from workspace_drafts import DRAFT_SCHEMA, list_drafts, save_draft
+from activity_log import record_event
 
 from store import (add_kpi, add_kpi_task, save_task_management, save_kpi_management,
                    revise_workspace_record, save_workspace_records)
@@ -32,14 +32,6 @@ CREATE TABLE IF NOT EXISTS task_favorite(
   account_id INTEGER NOT NULL REFERENCES account ON DELETE CASCADE,
   task_id INTEGER NOT NULL REFERENCES task ON DELETE CASCADE,
   PRIMARY KEY(account_id,task_id))
-"""
-
-
-DRAFT_SCHEMA = """
-CREATE TABLE IF NOT EXISTS workspace_draft(
-  draft_id TEXT PRIMARY KEY,
-  account_id INTEGER NOT NULL REFERENCES account ON DELETE CASCADE,
-  area TEXT NOT NULL, version INTEGER NOT NULL, payload TEXT)
 """
 
 
@@ -91,6 +83,8 @@ class Accounts:
             self.failures[login] = attempts + [now]
             raise ValueError("아이디와 비밀번호 또는 계정 상태를 확인하세요.")
         self.failures.pop(login, None)
+        with self.db:
+            record_event(self.db,"계정",row["name"],"로그인",login)
         sid = secrets.token_urlsafe(32)
         self.sessions[sid] = (row["id"], now + 28800, secrets.token_urlsafe(24), row["generation"])
         return sid
@@ -110,6 +104,7 @@ class Accounts:
             with self.db:
                 self.db.execute("UPDATE account SET password=?,temporary=0,generation=generation+1 WHERE id=?",
                                 (password_hash(data["password"]), uid))
+                record_event(self.db,"계정",user["name"],"비밀번호 변경",user["name"])
             self.revoke(uid)
             return
         else:
@@ -130,6 +125,8 @@ class Accounts:
                     raise ValueError("이미 사용 중인 아이디 또는 이름입니다.")
                 self.db.execute("INSERT INTO account(login,name,role,area,temporary,password) VALUES(?,?,?,?,?,?)",
                                 (login,name,role,area,int(not setup),password_hash(data["password"])))
+                record_event(self.db,"계정",name if setup else user["name"],"관리자 등록" if setup else "계정 발급",
+                             f"{name} ({login})",after={"역할":role,"영역":area,"활성":True})
                 return
             require(action == "update" and type(data["id"]) is int)
             uid = data["id"]
@@ -139,8 +136,10 @@ class Accounts:
             if (not isinstance(tasks, list) or any(type(t) is not int or t < 1 for t in tasks)
                     or len(set(tasks)) != len(tasks)):
                 raise ValueError("참여 업무 목록을 확인하세요.")
-            if not self.db.execute("SELECT 1 FROM account WHERE id=?", (uid,)).fetchone():
+            old = self.db.execute(f"SELECT {PUBLIC} FROM account WHERE id=?", (uid,)).fetchone()
+            if not old:
                 raise ValueError("변경할 계정을 찾을 수 없습니다.")
+            previous = sorted(self.members(old))
             if uid != user["id"]:
                 self.db.execute("UPDATE account SET active=?,role=?,area=?,generation=generation+1 WHERE id=?",
                                 (int(data["active"]),role,area,uid))
@@ -154,6 +153,10 @@ class Accounts:
                 require(self.db.execute("SELECT 1 FROM task WHERE id=? AND (?='*' OR area=?)",
                                         (task_id,area,area)).fetchone())
                 self.db.execute("INSERT INTO task_member VALUES(?,?)", (uid,task_id))
+            record_event(self.db,"계정",user["name"],"계정 변경",f"{old['name']} ({old['login']})",
+                         {"역할":old["role"],"영역":old["area"],"활성":bool(old["active"]),"참여 업무 ID":previous},
+                         {"역할":role,"영역":area,"활성":data["active"],"참여 업무 ID":sorted(tasks)},
+                         "임시 비밀번호 재발급" if data.get("password") else "")
         if uid != user["id"]:
             self.revoke(uid)
 
@@ -210,38 +213,12 @@ class Accounts:
     def drafts(self, user):
         if user["role"] == "조회자":
             return []
-        return [dict(row=json.loads(row[0]), version=row[1]) for row in self.db.execute(
-            """SELECT payload,version FROM workspace_draft
-               WHERE account_id=? AND area=? AND payload IS NOT NULL ORDER BY rowid DESC""",
-            (user["id"], user["area"]))]
+        return list_drafts(self.db, user)
 
     def save_draft(self, user, data):
-        key, version, row = data["id"], data["version"], data["row"]
-        if (not isinstance(key, str) or not re.fullmatch("[a-z0-9-]{1,80}", key)
-                or type(version) is not int or version < 0):
-            raise ValueError("초안 번호와 버전을 확인하세요.")
-        if row is not None and (not isinstance(row, dict) or row.get("id") != key
-                                or not isinstance(row.get("what"), str)
-                                or not isinstance(row.get("d"), str)):
-            raise ValueError("초안 내용을 확인하세요.")
-        payload = json.dumps(row, ensure_ascii=False) if row is not None else None
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            if version == 0 and row is not None:
-                cursor = self.db.execute("""
-                    INSERT INTO workspace_draft(draft_id,account_id,area,version,payload)
-                    SELECT ?,?,?,1,? WHERE NOT EXISTS
-                    (SELECT 1 FROM workspace_record WHERE draft_id=?) ON CONFLICT DO NOTHING""",
-                    (key, user["id"], user["area"], payload, key))
-            else:
-                # Keep the id after deletion so stale tabs cannot recreate the draft.
-                cursor = self.db.execute("""
-                    UPDATE workspace_draft SET payload=?,version=version+1
-                    WHERE draft_id=? AND account_id=? AND area=? AND version=? AND payload IS NOT NULL""",
-                    (payload, key, user["id"], user["area"], version))
-            if cursor.rowcount != 1:
-                raise DraftConflict("다른 탭에서 변경하거나 삭제한 초안입니다.")
-        return dict(version=version + 1)
+            return save_draft(self.db, user, data)
 
     def write(self, user, action, data):
         if action == "task-favorite":
@@ -263,7 +240,7 @@ class Accounts:
             require(user["area"] in ("*", data["area"].strip()))
             if user["role"] != "관리자" and not data.get("assignee","").strip():
                 data["assignee"] = actor
-            return add_kpi(self.db, data)
+            return add_kpi(self.db, data, actor=actor)
         if action == "kpi-management":
             self.visible(user,"kpi",data["no"])
             owner = self.db.execute("SELECT assignee FROM kpi WHERE no=?", (data["no"],)).fetchone()[0]
@@ -271,7 +248,7 @@ class Accounts:
             return save_kpi_management(self.db, dict(data,actor=actor))
         if action == "kpi-tasks":
             self.visible(user,"kpi",data["kpi_no"])
-            return add_kpi_task(self.db,data,creator=user["id"])
+            return add_kpi_task(self.db,data,creator=user["id"],actor=actor)
         members = self.members(user)
         if action == "workspace-revise":
             require(self.record(user,data["id"]) in members)

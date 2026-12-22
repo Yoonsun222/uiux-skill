@@ -10,6 +10,7 @@ import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from activity_log import ensure_log, record_event
 
 NAME = re.compile(r"(manual|safety|scheduled)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
 STAMP = "%Y%m%d-%H%M%S-%f"
@@ -31,6 +32,7 @@ def schema(db):
 def check_payloads(db, tables):
     # SQLite integrity_check cannot validate application data stored as JSON text.
     fields = (
+        ("activity_log", "changes", dict),
         ("workspace_record", "payload", dict),
         ("workspace_record_history", "previous_payload", dict),
         ("management_event", "detail", dict),
@@ -104,16 +106,20 @@ def verified(path, expected):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as source:
         source.execute("PRAGMA trusted_schema=OFF")
         prior = schema(source)
-        legacy = [[entry for entry in expected if entry[1] not in missing]
-                  for missing in ({"workspace_draft"}, {"workspace_draft", "task_favorite"})]
+        legacy = [[entry for entry in expected if entry[1] not in missing | log]
+                  for missing in (set(), {"workspace_draft"}, {"workspace_draft", "task_favorite"})
+                  for log in (set(), {"activity_log"})]
         if prior != expected and prior in legacy:
             # Upgrade only the known previous schema, never the original snapshot.
-            from accounts import FAVORITE_SCHEMA, DRAFT_SCHEMA
+            from accounts import FAVORITE_SCHEMA
+            from workspace_drafts import DRAFT_SCHEMA
             inspect(source, prior)
             with closing(sqlite3.connect("")) as upgraded:
                 copy_db(source, upgraded)
                 upgraded.execute(FAVORITE_SCHEMA)
                 upgraded.execute(DRAFT_SCHEMA)
+                with upgraded:
+                    ensure_log(upgraded)
                 yield upgraded, inspect(upgraded, expected)
         else:
             yield source, inspect(source, expected)
@@ -135,7 +141,7 @@ class Backups:
                     items.append(dict(name=file.name, kind=match[1], stamp=match[2], size=file.stat().st_size))
         return dict(folder=str(self.folder), items=sorted(items,key=lambda x:x["stamp"],reverse=True))
 
-    def create(self, kind="manual", now=None):
+    def create(self, kind="manual", now=None, actor=None):
         self.folder.mkdir(mode=0o700, exist_ok=True)
         stamp = (now or datetime.now()).strftime(STAMP)
         tmp = self.folder / (secrets.token_hex(16) + ".partial")
@@ -145,6 +151,10 @@ class Backups:
                 summary = inspect(target, self.expected)
             name = f"{kind}-{stamp}-{checksum(tmp)}.sqlite3"
             tmp.rename(self.folder / name)
+            if actor:
+                label = {"manual":"수동 백업","scheduled":"정기 백업","safety":"복구 전 자동 백업"}[kind]
+                with self.db:
+                    record_event(self.db, "백업", actor, label, name)
             return dict(name=name, **summary)
         finally:
             tmp.unlink(missing_ok=True)
@@ -158,18 +168,24 @@ class Backups:
         with self.open(name) as (_, summary):
             return summary
 
-    def restore(self, name):
+    def restore(self, name, actor="시스템"):
         with self.open(name) as (source, summary):
-            safety = self.create("safety")
-            # The destination is updated by SQLite in one write transaction.
-            copy_db(source, self.db)
+            safety = self.create("safety",actor=actor)
+            # Prepare the restored timeline before replacing the live DB.
+            with closing(sqlite3.connect("")) as staged:
+                copy_db(source, staged)
+                with staged:
+                    record_event(staged,"백업",actor,"복구 전 자동 백업",safety["name"])
+                    record_event(staged,"백업",actor,"DB 복구",name,reason="복구 전 백업 · "+safety["name"])
+                copy_db(staged, self.db)
             return dict(safety=safety["name"], **summary)
 
 
 class BackupSchedule:
     """One verified snapshot per local daily interval, including on restart."""
-    def __init__(self, backups, hour):
+    def __init__(self, backups, hour, incidents=None):
         self.backups = backups
+        self.incidents = incidents
         self.hour = hour
         self.error = None
         self.completed = None
@@ -201,9 +217,10 @@ class BackupSchedule:
                         continue
                     break
             else:
-                self.backups.create("scheduled", now)
+                self.backups.create("scheduled", now, actor="시스템")
         except (OSError, ValueError, sqlite3.Error) as exc:
-            self.error = str(exc)
+            self.error = (self.incidents.describe("scheduled-backup", exc)[1]["error"]
+                          if self.incidents else str(exc))
             return
         self.completed = start
         self.error = None

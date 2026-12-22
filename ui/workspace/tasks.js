@@ -68,7 +68,8 @@ function showWorkspaceTasks() {
   if(page===5) {
     const favorites=workspaceTasks.filter(task => task.favorite);
     panel.innerHTML='<h2>즐겨찾는 업무 · '+favorites.length+'건</h2>' +
-      (favorites.length ? taskTable(favorites) : empty('전체 업무에서 업무명 옆의 별표를 눌러 추가하세요.'));
+      (favorites.length ? '' : empty('전체 업무에서 업무명 옆의 별표를 눌러 추가하세요.'));
+    if(favorites.length) appendPages(panel,favorites,taskTable);
     return;
   }
   const term = $('#workspaceTaskQuery').value.trim().toLowerCase();
@@ -97,8 +98,9 @@ function showWorkspaceTasks() {
     return Number(!a[order]) - Number(!b[order]) || taskCollator.compare(a[order] || '',b[order] || '') || byName;
   });
   panel.innerHTML = '<h2>업무 목록 · ' + rows.length + '건 <small>전체 ' + workspaceTasks.length + '건</small></h2>' +
-    (rows.length ? taskTable(rows) :
+    (rows.length ? '' :
       empty(workspaceTasks.length ? '조건에 맞는 업무가 없어요. 검색어나 필터를 변경해 보세요.' : 'SQLite에 등록된 업무가 없어요.'));
+  if(rows.length) appendPages(panel,rows,taskTable);
 }
 
 function taskTable(rows) {

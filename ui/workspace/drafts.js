@@ -4,9 +4,13 @@ function draftRows(query = '') {
     [draftTaskName(item), item.what, item.result, item.d].some(value =>
       String(value || '').toLocaleLowerCase().includes(term))
   );
-  return matches.map(item =>
-    '<div class="between"><small>' + esc(item.d) + '</small>' + feed(item, true) + '</div>'
-  ).join('') || empty(term ? '일치하는 초안이 없어요.' : '현재 초안이 없어요.');
+  return matches.map(item => B(
+    '<span class="sq paper">'+ic('file')+'</span><time>'+esc(item.d)+'</time>'+
+    '<span class="draftPreview"><b>'+esc(draftTaskName(item))+'</b><small>'+
+    esc(item.what || item.result || '입력 대기')+'</small></span>'+
+    '<span class="resumeDraft">이어서 작성 '+ic('right')+'</span>',
+    "resume('"+item.id+"')",'draftRow'
+  )).join('') || empty(term ? '일치하는 초안이 없어요.' : '현재 초안이 없어요.');
 }
 function drafts() {
   return title('임시 저장', '개인 초안 · ' + db.drafts.length + '건') +

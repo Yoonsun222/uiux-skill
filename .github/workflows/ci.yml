@@ -1,0 +1,41 @@
+name: DeepFlow CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deepflow-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Install Python dependencies
+        run: python -m pip install -r src/dailyImporter/requirements.txt
+      - name: Run server and database tests
+        run: python -m unittest discover -s src/dailyImporter -v
+      - name: Install browser test dependencies
+        run: npm ci --prefix tests --no-audit
+      - name: Install Chromium headless shell
+        run: node tests/node_modules/playwright/cli.js install --only-shell chromium
+      - name: Run JavaScript and desktop workflow tests
+        run: node --test tests/*.test.cjs

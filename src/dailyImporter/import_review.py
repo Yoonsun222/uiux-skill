@@ -1,11 +1,12 @@
 import json, re
 
 from database import digest, dump
+from activity_log import record_event
 from people import combine, names
 from extract import numbers, weekday_mismatch, extract_book, key, day, compare, clean, parse
 
 
-def upload(db, name, blob, master=b"", cfg=None):
+def upload(db, name, blob, master=b"", cfg=None, actor=None):
     cfg = cfg or {}
     if master == blob:
         master = b""
@@ -29,6 +30,7 @@ def upload(db, name, blob, master=b"", cfg=None):
             "INSERT INTO fragment(batch_id,sheet,cell,part,payload) VALUES(?,?,?,?,?)",
             [(b, x["sheet"], x["cell"], x["part"], dump(x)) for x in rows],
         )
+        record_event(db,"Excel",actor,"Excel 가져오기",f"#{b} {name}",after={"후보 수":len(rows)})
     return b
 
 
@@ -272,6 +274,8 @@ def decide(db, v):
             (row["id"], action, user, reason),
         )
         db.execute("UPDATE fragment SET decision=? WHERE id=?", (action, row["id"]))
+        record_event(db,"Excel",user,action,f"#{row['batch_id']} {x['sheet']}!{x['cell']} · 후보 {row['id']}",
+                     {"판정":row["decision"]},{"판정":action},reason)
         return action
 
 
@@ -326,3 +330,4 @@ def resplit(db, v):
             "INSERT INTO audit(fragment_id,action,reviewer,reason) VALUES(?,?,?,?)",
             (row["id"], "재분할", user, str(starts)),
         )
+        record_event(db,"Excel",user,"재분할",f"후보 #{row['id']}",reason=str(starts))

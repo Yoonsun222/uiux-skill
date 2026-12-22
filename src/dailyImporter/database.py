@@ -1,4 +1,5 @@
 import hashlib, json, sqlite3
+from activity_log import ensure_log
 
 
 def dump(x):
@@ -76,6 +77,7 @@ def connect(path):
             for column, definition in additions.items():
                 if column not in columns:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        ensure_log(db)
     db.execute("CREATE INDEX IF NOT EXISTS workspace_task ON workspace_record(task_id)")
     db.commit()
     return db

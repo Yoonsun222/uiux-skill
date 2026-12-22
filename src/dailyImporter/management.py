@@ -2,6 +2,7 @@ import json
 from datetime import date
 
 from database import dump
+from activity_log import record_event
 from extract import clean, day, numbers
 
 
@@ -92,6 +93,9 @@ def save_task_management(db, data):
         db.execute("UPDATE task SET status=?,assignee=?,next_plan=?,completion=? WHERE id=?",
                    (status, assignee, plan, completion, identity))
         management_event(db, "task", identity, action, actor, detail)
+        labels = {"status":"상태","assignee":"담당자","next_plan":"다음 계획","completion":"완료 요약"}
+        record_event(db,"업무",actor,action,f"#{identity} {task['title']}",
+                     {v:task[k] for k,v in labels.items()}, {v:detail[k] for k,v in labels.items()},reason)
     return {"id": identity}
 
 
@@ -151,10 +155,16 @@ def save_kpi_management(db, data):
                 raise ValueError("미완료 업무를 먼저 정리하세요: " + ", ".join(unfinished))
             db.execute("UPDATE kpi SET closed_on=?,closure_summary=? WHERE no=?", (closed_on, summary, no))
             management_event(db, "kpi", no, "KPI 종료", actor, {"closed_on": closed_on, "closure_summary": summary})
+        labels = {"title":"제목","description":"설명","assignee":"담당자","priority":"우선순위",
+                  "due_on":"목표일","closed_on":"종료일","closure_summary":"종료 요약"}
+        current = db.execute("SELECT * FROM kpi WHERE no=?", (no,)).fetchone()
+        record_event(db,"KPI",actor,{"edit":"KPI 수정","close":"KPI 종료","reopen":"KPI 재개"}[action],
+                     f"#{no} {current['title']}",{v:row[k] for k,v in labels.items()},
+                     {v:current[k] for k,v in labels.items()},data.get("reason"))
     return {"no": no}
 
 
-def add_kpi_task(db, data, creator=None):
+def add_kpi_task(db, data, creator=None, actor=None):
     if not isinstance(data, dict):
         raise ValueError("업무 정보를 확인하세요.")
     no, title = data.get("kpi_no"), data.get("title")
@@ -179,10 +189,11 @@ def add_kpi_task(db, data, creator=None):
             raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요.")
         if creator is not None:
             db.execute("INSERT INTO task_member VALUES(?,?)", (creator, inserted.lastrowid))
+        record_event(db,"업무",actor,"업무 등록",f"#{inserted.lastrowid} {title}",after={"KPI 번호":no})
     return {"id": inserted.lastrowid, "kpi_no": no, "title": title}
 
 
-def add_kpi(db, data):
+def add_kpi(db, data, actor=None):
     if not isinstance(data, dict):
         raise ValueError("KPI 정보를 확인하세요.")
     raw_no, area, title = (data.get(field) for field in ("no", "area", "title"))
@@ -205,4 +216,5 @@ def add_kpi(db, data):
         )
         if inserted.rowcount != 1:
             raise ValueError("이미 등록된 KPI 번호예요.")
+        record_event(db,"KPI",actor,"KPI 등록",f"#{no} {title}",after={"영역":area,"담당자":plan["assignee"]})
     return {"no": no, "area": area, "title": title}
