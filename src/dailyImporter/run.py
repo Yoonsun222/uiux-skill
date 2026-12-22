@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse, parse_qs
 import patterns
 from accounts import Accounts, require
-from backups import Backups
+from backups import Backups, BackupSchedule
 from daily_records import DraftConflict
 from store import (
     connect, upload, decide, preview, resplit, dump,
@@ -23,6 +23,11 @@ ASSETS = {
     for file in (WORKSPACE.parent / "workspace").iterdir()
     if file.suffix in (".css", ".js") and file.is_file() and not file.is_symlink()
 }
+
+
+class WorkspaceServer(HTTPServer):
+    def service_actions(self):
+        self.schedule.poll()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -74,6 +79,7 @@ class Handler(BaseHTTPRequestHandler):
                     accounts.sessions.pop(sid,None)
                 elif op == "setup":
                     accounts.manage(None,data)
+                    self.server.schedule.next_poll = 0
                     self.new_cookie = accounts.login(data)
                 else:
                     require(user and self.headers.get("X-DeepFlow") == nonce)
@@ -113,6 +119,7 @@ class Handler(BaseHTTPRequestHandler):
             if not post:
                 if action == "backups":
                     result = backups.listing()
+                    result.update(hour=self.server.schedule.hour, error=self.server.schedule.error)
                 elif action == "directory":
                     result = accounts.directory(user)
                 elif action == "kpis":
@@ -225,6 +232,8 @@ if __name__ == "__main__":
     a.add_argument("--workspace", action="store_true", help="DeepFlow 홈에서 시작")
     a.add_argument("--no-browser", action="store_true")
     a.add_argument("--port", type=int, default=0)
+    a.add_argument("--backup-hour", type=int, choices=range(24), default=18,
+                   help="정기 백업 시각 (PC 현지 시각 0~23, 기본 18)")
     args = a.parse_args()
     path = args.db or Path(__file__).with_name(
         "demo.sqlite3" if args.demo else "deepflow.sqlite3"
@@ -238,7 +247,8 @@ if __name__ == "__main__":
         if not db.execute("select 1 from batch").fetchone():
             upload(db, "합성 Daily.xlsx", *varied())
     token = secrets.token_urlsafe(24)
-    server = HTTPServer(("127.0.0.1", args.port), Handler)
+    server = WorkspaceServer(("127.0.0.1", args.port), Handler)
+    server.schedule = BackupSchedule(backups, args.backup_hour)
     host = "127.0.0.1:" + str(server.server_port)
     url = "http://" + host + "/" + token + "/"
     if args.workspace:

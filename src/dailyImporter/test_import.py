@@ -1,4 +1,4 @@
-import unittest, sqlite3
+import json, unittest, sqlite3
 from demo import sample, Workbook, encode
 from store import connect, upload, decide, preview, resplit
 from extract import parse, day, key
@@ -15,6 +15,19 @@ class ImportTests(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
+
+    def test_legacy_candidate_can_be_previewed_and_approved(self):
+        key = self.first["id"]
+        payload = json.loads(self.db.execute(
+            "SELECT payload FROM fragment WHERE id=?", (key,)).fetchone()[0])
+        del payload["title_matching"]
+        payload.update(no="041", title="이전 방식 제목")
+        with self.db:
+            self.db.execute("UPDATE fragment SET payload=? WHERE id=?", (json.dumps(payload), key))
+        row = preview(self.db, self.b)["rows"][0]
+        self.assertEqual((row["title"], row["no"]), (self.first["title"], ""))
+        decide(self.db, dict(row, action="신규", reviewer="검토자", no="041", reason="원장 확인"))
+        self.assertEqual(preview(self.db, self.b)["rows"][0]["no"], "041")
 
     def test_count(self):
         self.assertEqual(len(self.rows), 10)

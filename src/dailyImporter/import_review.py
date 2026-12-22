@@ -2,7 +2,7 @@ import json, re
 
 from database import digest, dump
 from people import combine, names
-from extract import numbers, weekday_mismatch, extract_book, key, day, compare, clean
+from extract import numbers, weekday_mismatch, extract_book, key, day, compare, clean, parse
 
 
 def upload(db, name, blob, master=b"", cfg=None):
@@ -277,7 +277,6 @@ def decide(db, v):
 
 def resplit(db, v):
     """Re-partition a pending cell without changing its original text."""
-    from extract import parse
 
     with db:
         db.execute("BEGIN IMMEDIATE")

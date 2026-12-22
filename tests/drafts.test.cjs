@@ -31,7 +31,7 @@ function browser() {
     const context = {navigator:{locks},localStorage, workspaceApi, document:{querySelector:()=>null},
       location:new URL('http://127.0.0.1/test/workspace'),
       window:{addEventListener(){},dfSession:{drafts,user:{id,area:'R'}}}};
-    return vm.runInNewContext(core + '\n({db, save, draftSaveLabel, storage:localStorage,workspaceApi})', context);
+    return vm.runInNewContext(core + '\n({db, save, draftSaveLabel, hasUnsavedDrafts, storage:localStorage,workspaceApi})', context);
   };
 }
 
@@ -50,6 +50,51 @@ test('migration retains both legacy formats until the database acknowledges the 
   assert.equal(storage.getItem(item),null);
   assert.equal(JSON.parse(storage.getItem(key)).drafts.length,0);
   assert.deepEqual(Array.from(open().db.drafts,r=>r.what),['old','second']);
+});
+
+test('only uncommitted draft changes require a leave warning', async () => {
+  const tab=browser()();
+  assert.ok(tab.hasUnsavedDrafts());
+  await tab.save();
+  tab.db.dense=true;
+  const saving=tab.save();
+  assert.equal(tab.hasUnsavedDrafts(),false);
+  await saving;
+  tab.db.drafts[0].what='edited';
+  assert.ok(tab.hasUnsavedDrafts());
+  await tab.save();
+  tab.db.drafts=[];
+  assert.ok(tab.hasUnsavedDrafts());
+});
+
+test('lost response followed by undo cannot report a false save', async () => {
+  const open=browser(), tab=open();
+  await tab.save();
+  const send=tab.workspaceApi.saveDraft;
+  tab.workspaceApi.saveDraft=async (...args)=>{
+    await send(...args);
+    throw new Error('response lost');
+  };
+  tab.db.drafts[0].what='committed';
+  await tab.save();
+  assert.match(tab.draftSaveLabel(),/실패/);
+  tab.workspaceApi.saveDraft=send;
+  tab.db.drafts[0].what='old';
+  assert.ok(tab.hasUnsavedDrafts());
+  await tab.save();
+  assert.equal(open().db.drafts[0].what,'committed');
+  assert.match(tab.draftSaveLabel(),/다른 탭/);
+});
+
+test('failed legacy cleanup does not create another copy on each reload', async () => {
+  const open=browser(), tab=open();
+  await tab.save();
+  const key='df-draft:deepflow-user-1-R:a';
+  tab.storage.setItem(key,JSON.stringify({row:{...tab.db.drafts[0],what:'local'},order:1}));
+  tab.storage.removeItem=()=>{throw new Error('cleanup failed')};
+  await open().save();
+  await open().save();
+  assert.deepEqual(Array.from(open().db.drafts,r=>r.what).sort(),['local','old']);
 });
 
 test('a stale tab adding a different draft preserves edits and order', async () => {

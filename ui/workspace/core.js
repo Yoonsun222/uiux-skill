@@ -34,6 +34,7 @@ const draftPrefix = 'df-draft:' + encodeURIComponent(key) + ':';
 const draftBase = new Map();
 const legacyDrafts = new Map();
 const conflictingIds = new Set();
+const uncertainIds = new Set();
 let draftConflict = false, damagedDrafts = 0, draftSavedAt = '', savingDrafts = 0;
 const serverDrafts = account && !readOnly && Array.isArray(window.dfSession.drafts);
 function readDrafts(){
@@ -54,21 +55,34 @@ function readDrafts(){
   db.drafts = [...db.drafts.filter(row=>!legacyDrafts.has(row.id)),
     ...rows.sort((a,b)=>b.order-a.order).map(item=>item.row)];
 }
+function mergeBrowserDrafts(browserRows, records){
+  const migrated = new Set();
+  for(const {row,version} of records){
+    draftBase.set(row.id,{version,json:JSON.stringify(row)});
+    if(row.migratedFrom) migrated.add(JSON.stringify({...row,id:row.migratedFrom}));
+  }
+  // A failed local cleanup may leave the same migration input on every reload.
+  const copies = [];
+  for(const old of browserRows){
+    const base = draftBase.get(old.id);
+    if(!base) copies.push(old);
+    else if(JSON.stringify(old)!==base.json){
+      const copy = {...old,migratedFrom:old.id};
+      if(!migrated.has(JSON.stringify(copy))) copies.push({...copy,id:uid()});
+    }
+  }
+  return [...copies,...records.map(item=>item.row)];
+}
+function hasUnsavedDrafts(){
+  return uncertainIds.size > 0 || draftBase.size !== db.drafts.length ||
+    db.drafts.some(row => draftBase.get(row.id)?.json !== JSON.stringify(row));
+}
 if(account && !serverDrafts) db.drafts = [];
 if(serverDrafts){
   try { readDrafts(); } catch { local=false; }
-  for(const {row,version} of window.dfSession.drafts){
-    draftBase.set(row.id,{version,json:JSON.stringify(row)});
-    const old = draft(row.id);
-    if(!old) db.drafts.push(row);
-    else if(JSON.stringify(old)!==JSON.stringify(row)){
-      // Keep a divergent browser copy as a separate draft.
-      old.id = uid();
-      db.drafts.push(row);
-    }
-  }
+  db.drafts = mergeBrowserDrafts(db.drafts,window.dfSession.drafts);
   window.addEventListener('beforeunload', event=>{
-    if(savingDrafts || !local || draftConflict){
+    if(hasUnsavedDrafts()){
       event.preventDefault();
       event.returnValue = true;
     }
@@ -77,15 +91,17 @@ if(serverDrafts){
 async function writeDrafts(){
   const pending = new Map(db.drafts.map(row=>[row.id,row]));
   draftConflict = false;
-  for(const id of new Set([...draftBase.keys(), ...Array.from(pending.keys()).reverse()])){
+  for(const id of new Set([...draftBase.keys(), ...uncertainIds, ...Array.from(pending.keys()).reverse()])){
     const row = pending.get(id) ?? null;
     const base = draftBase.get(id);
     const json = JSON.stringify(row);
-    if(base?.json===json) continue;
     if(conflictingIds.has(id)){
       draftConflict = true;
       continue;
     }
+    if(base?.json===json && !uncertainIds.has(id)) continue;
+    // A lost response can mean SQLite committed even if the client saw a failure.
+    uncertainIds.add(id);
     const response = await workspaceApi.saveDraft(id,base?.version ?? 0,row);
     if(response.status===409){
       conflictingIds.add(id);
@@ -94,6 +110,7 @@ async function writeDrafts(){
     }
     if(!response.ok) throw new Error('초안 저장 실패');
     const {version} = await response.json();
+    uncertainIds.delete(id);
     if(row) draftBase.set(id,{version,json});
     else draftBase.delete(id);
     draftSavedAt = new Date().toTimeString().slice(0,8);

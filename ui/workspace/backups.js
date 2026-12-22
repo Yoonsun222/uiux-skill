@@ -37,13 +37,17 @@ async function backupWork(label, work){
 }
 
 async function showBackups(panel){
-  const {items,folder} = await backupRequest('backups');
+  const {items,folder,hour,error} = await backupRequest('backups');
   const list = panel.querySelector('#backupList');
-  list.innerHTML = '<small class="note">저장 위치 · ' + esc(folder) + '</small>' +
+  const latest = items.find(item => item.kind === 'scheduled');
+  list.innerHTML = '<p>매일 ' + String(hour).padStart(2,'0') + ':00 · PC 현지 시각 · 서버가 꺼져 있으면 다음 실행 때 한 번 백업합니다.</p>' +
+    (error ? '<p role="alert">정기 백업 실패 · 1분 후 재시도 · ' + esc(error) + '</p>' : '') +
+    '<p class="muted">최근 정기 백업 · ' + (latest ? esc(backupTime(latest.stamp)) : '대기 중') + '</p>' +
+    '<small class="note">저장 위치 · ' + esc(folder) + '</small>' +
     '<p class="muted">같은 디스크에 저장됩니다. 장애에 대비해 백업 파일을 별도 저장 장치에도 보관하세요.</p>' +
     (items.length ? '<div class="scroll sp"><table><thead><tr><th>백업 시각</th><th>종류</th><th>용량</th><th>복구</th></tr></thead><tbody>' +
     items.map(item => '<tr><td title="' + esc(item.name) + '">' + esc(backupTime(item.stamp)) + '</td><td>' +
-      (item.kind === 'manual' ? '수동 백업' : '복구 전 자동 백업') + '</td><td>' + (item.size/1048576).toFixed(2) +
+      ({manual:'수동 백업',scheduled:'정기 백업',safety:'복구 전 자동 백업'})[item.kind] + '</td><td>' + (item.size/1048576).toFixed(2) +
       ' MB</td><td><button class="btn">검증 및 미리보기</button></td></tr>').join('') + '</tbody></table></div>' :
       empty('아직 백업이 없어요. 지금 백업을 눌러 첫 백업을 만드세요.'));
   list.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>previewBackup(items[i]));
@@ -70,7 +74,8 @@ function previewBackup(item){
     if(panel !== $('#backups')) return;
     status.textContent='검증 완료 · ' + backupTime(item.stamp);
     const summary = [['KPI',counts.kpi],['업무',counts.task],['Daily',counts.workspace_record],
-      ['이관 활동',counts.activity],['이관 원본 묶음',counts.batch],['계정',counts.account]];
+      ['개인 초안',counts.workspace_draft],['이관 활동',counts.activity],
+      ['이관 원본 묶음',counts.batch],['계정',counts.account]];
     modal('백업 검증 완료',
       '<h3 class="sp">' + esc(backupTime(item.stamp)) + '</h3><p class="box">' +
       summary.map(([label,n])=>label+' '+n+'건').join(' · ') + '</p>' +

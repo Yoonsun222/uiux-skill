@@ -1,16 +1,18 @@
 """Verified online SQLite snapshots and recovery to a separate file."""
 import argparse
 import hashlib
+import json
 import os
 import re
 import secrets
 import sqlite3
 import time
 from contextlib import closing, contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-NAME = re.compile(r"(manual|safety)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
+NAME = re.compile(r"(manual|safety|scheduled)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
+STAMP = "%Y%m%d-%H%M%S-%f"
 
 
 def checksum(path):
@@ -26,6 +28,41 @@ def schema(db):
         "SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")]
 
 
+def check_payloads(db, tables):
+    # SQLite integrity_check cannot validate application data stored as JSON text.
+    fields = (
+        ("workspace_record", "payload", dict),
+        ("workspace_record_history", "previous_payload", dict),
+        ("management_event", "detail", dict),
+        ("fragment", "payload", dict),
+        ("revision", "conditions", dict),
+        ("batch", "registry", dict),
+        ("batch", "mapping", dict),
+        ("batch", "warnings", list),
+        ("workspace_draft", "payload", dict),
+    )
+    for table, column, expected in fields:
+        if table not in tables:
+            continue
+        identity = "draft_id" if table == "workspace_draft" else "rowid"
+        for key, raw in db.execute(f"SELECT {identity},{column} FROM {table}"):
+            # Deleted drafts and older batches can have no stored JSON.
+            if raw is None and table in ("batch", "workspace_draft"):
+                continue
+            try:
+                value = json.loads(raw)
+                if not isinstance(value, expected):
+                    raise ValueError()
+                if table == "workspace_draft" and (value.get("id") != key
+                        or not isinstance(value.get("d"), str) or not isinstance(value.get("what"), str)):
+                    raise ValueError()
+                if table in ("workspace_record", "workspace_record_history") and (
+                        not isinstance(value.get("body"), str) or not isinstance(value.get("conditions", {}), dict)):
+                    raise ValueError()
+            except (ValueError, TypeError, RecursionError) as exc:
+                raise ValueError(f"백업 데이터 형식 오류 · {table}.{column} · {key}") from exc
+
+
 def inspect(db, expected):
     if schema(db) != expected:
         raise ValueError("현재 DeepFlow DB와 구조가 다른 백업입니다.")
@@ -33,12 +70,17 @@ def inspect(db, expected):
         raise ValueError("DB 무결성 검사에 실패했습니다.")
     if db.execute("PRAGMA foreign_key_check").fetchone():
         raise ValueError("연결이 끊긴 데이터가 있습니다.")
+    tables = {entry[1] for entry in expected if entry[0] == "table"}
+    check_payloads(db, tables)
     admins = [r[0] for r in db.execute(
         "SELECT login FROM account WHERE active=1 AND role='관리자' AND temporary=0 ORDER BY login")]
     if not admins:
         raise ValueError("로그인 가능한 관리자가 없는 백업입니다.")
     counts = {table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
               for table in ("kpi", "task", "workspace_record", "activity", "batch", "account")}
+    counts["workspace_draft"] = (db.execute(
+        "SELECT COUNT(*) FROM workspace_draft WHERE payload IS NOT NULL"
+    ).fetchone()[0] if "workspace_draft" in tables else 0)
     return dict(counts=counts, admins=admins)
 
 
@@ -93,9 +135,9 @@ class Backups:
                     items.append(dict(name=file.name, kind=match[1], stamp=match[2], size=file.stat().st_size))
         return dict(folder=str(self.folder), items=sorted(items,key=lambda x:x["stamp"],reverse=True))
 
-    def create(self, kind="manual"):
+    def create(self, kind="manual", now=None):
         self.folder.mkdir(mode=0o700, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        stamp = (now or datetime.now()).strftime(STAMP)
         tmp = self.folder / (secrets.token_hex(16) + ".partial")
         try:
             with closing(sqlite3.connect(tmp)) as target:
@@ -122,6 +164,49 @@ class Backups:
             # The destination is updated by SQLite in one write transaction.
             copy_db(source, self.db)
             return dict(safety=safety["name"], **summary)
+
+
+class BackupSchedule:
+    """One verified snapshot per local daily interval, including on restart."""
+    def __init__(self, backups, hour):
+        self.backups = backups
+        self.hour = hour
+        self.error = None
+        self.completed = None
+        self.next_poll = 0
+
+    def poll(self):
+        # HTTPServer runs this between requests on the SQLite connection's thread.
+        if time.monotonic() >= self.next_poll:
+            self.check(datetime.now())
+            self.next_poll = time.monotonic() + 60
+
+    def check(self, now):
+        start = now.replace(hour=self.hour, minute=0, second=0, microsecond=0)
+        if now < start:
+            start -= timedelta(days=1)
+        if self.completed == start:
+            return
+        try:
+            if not self.backups.db.execute(
+                "SELECT 1 FROM account WHERE role='관리자' AND active=1 AND temporary=0 LIMIT 1"
+            ).fetchone():
+                return
+            for item in self.backups.listing()["items"]:
+                if (item["kind"] == "scheduled"
+                        and start.strftime(STAMP) <= item["stamp"] <= now.strftime(STAMP)):
+                    try:
+                        self.backups.preview(item["name"])
+                    except (ValueError, sqlite3.DatabaseError):
+                        continue
+                    break
+            else:
+                self.backups.create("scheduled", now)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.error = str(exc)
+            return
+        self.completed = start
+        self.error = None
 
 
 def recover_as(snapshot, destination):

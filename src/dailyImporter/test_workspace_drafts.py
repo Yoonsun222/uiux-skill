@@ -2,7 +2,7 @@ import unittest
 
 from accounts import Accounts
 from daily_records import DraftConflict
-from store import connect
+from store import connect, workspace_history, workspace_record_versions
 
 
 class WorkspaceDrafts(unittest.TestCase):
@@ -11,7 +11,7 @@ class WorkspaceDrafts(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.auth = Accounts(self.db)
         self.auth.manage(None, dict(action="setup", login="root", name="관리", password="temporary-test"))
-        self.user = dict(id=1, area="*", role="관리자", name="관리")
+        self.user = dict(id=1, area="*", role="관리자", name="관리", temporary=0)
         self.auth.write(self.user, "kpis", dict(no="1", title="KPI", area="A"))
         self.auth.write(self.user, "kpi-tasks", dict(kpi_no="1", title="RF"))
         self.row = dict(id="a", d="2026-12-21", what="확인", taskId=1, t=-1)
@@ -51,3 +51,35 @@ class WorkspaceDrafts(unittest.TestCase):
         publish(current)
         self.assertEqual(self.auth.drafts(self.user), [])
         self.assertEqual(self.db.execute("SELECT count(*) FROM workspace_record").fetchone()[0], 1)
+
+    def test_other_participant_cannot_change_or_publish_private_draft(self):
+        self.save(0, self.row)
+        self.auth.manage(self.user, dict(action="create", login="member", name="담당", role="작성자",
+                                         area="A", password="temporary-test"))
+        self.auth.manage(self.user, dict(action="update", id=2, role="작성자", area="A",
+                                         active=True, tasks=[1]))
+        member = dict(id=2, name="담당", role="작성자", area="A", temporary=1)
+        self.auth.manage(member, dict(action="password", current="temporary-test", password="changed-for-test"))
+        sid = self.auth.login(dict(login="member", password="changed-for-test"))
+        member = self.auth.session({"Cookie": self.auth.cookie + "=" + sid})[1]
+        self.assertEqual(self.auth.members(member), {1})
+        for row in (None, dict(self.row, what="변경")):
+            with self.assertRaises(DraftConflict):
+                self.auth.write(member, "workspace-draft", dict(id="a", version=1, row=row))
+        with self.assertRaises(DraftConflict):
+            self.auth.write(member, "workspace-records", [dict(self.record, draft_version=1)])
+        self.assertEqual(self.auth.drafts(self.user), [dict(row=self.row, version=1)])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM workspace_record").fetchone()[0], 0)
+
+    def test_stale_revision_keeps_current_text_and_audit_history(self):
+        self.save(0, self.row)
+        self.auth.write(self.user, "workspace-records", [dict(self.record, draft_version=1)])
+        edit = dict(id=1, version=1, body="정정", result="확정", reason="원본 대조")
+        self.auth.write(self.user, "workspace-revise", edit)
+        with self.assertRaisesRegex(ValueError, "다른 화면"):
+            self.auth.write(self.user, "workspace-revise", dict(edit, body="이전 탭"))
+        row, = workspace_history(self.db)
+        history, = workspace_record_versions(self.db, 1)
+        self.assertEqual((row["version"], row["body"]), (2, "정정"))
+        self.assertEqual((history["editor"], history["reason"], history["previous"]["body"]),
+                         ("관리", "원본 대조", "확인"))

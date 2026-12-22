@@ -133,16 +133,24 @@ class Accounts:
                 return
             require(action == "update" and type(data["id"]) is int)
             uid = data["id"]
+            tasks = data.get("tasks")
+            if type(data.get("active")) is not bool:
+                raise ValueError("계정 활성 상태를 확인하세요.")
+            if (not isinstance(tasks, list) or any(type(t) is not int or t < 1 for t in tasks)
+                    or len(set(tasks)) != len(tasks)):
+                raise ValueError("참여 업무 목록을 확인하세요.")
+            if not self.db.execute("SELECT 1 FROM account WHERE id=?", (uid,)).fetchone():
+                raise ValueError("변경할 계정을 찾을 수 없습니다.")
             if uid != user["id"]:
                 self.db.execute("UPDATE account SET active=?,role=?,area=?,generation=generation+1 WHERE id=?",
-                                (int(bool(data["active"])),role,area,uid))
+                                (int(data["active"]),role,area,uid))
                 if data.get("password"):
                     self.db.execute("UPDATE account SET password=?,temporary=1 WHERE id=?",
                                     (password_hash(data["password"]),uid))
             else:
                 require(role == "관리자" and area == "*" and data["active"] and not data.get("password"))
             self.db.execute("DELETE FROM task_member WHERE account_id=?", (uid,))
-            for task_id in data["tasks"]:
+            for task_id in tasks:
                 require(self.db.execute("SELECT 1 FROM task WHERE id=? AND (?='*' OR area=?)",
                                         (task_id,area,area)).fetchone())
                 self.db.execute("INSERT INTO task_member VALUES(?,?)", (uid,task_id))

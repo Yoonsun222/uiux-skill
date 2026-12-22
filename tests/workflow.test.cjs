@@ -1,7 +1,7 @@
 // Run with node --test tests/workflow.test.cjs (Playwright and Chromium required).
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {spawn} = require('node:child_process');
+const {spawn, execFileSync} = require('node:child_process');
 const {once} = require('node:events');
 const {randomUUID} = require('node:crypto');
 const {mkdtempSync, rmSync} = require('node:fs');
@@ -31,7 +31,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   const root = mkdtempSync(join(tmpdir(), 'deepflow-qa-'));
   const server = spawn(process.env.DFPY || 'python', [
     join(__dirname,'../src/dailyImporter/run.py'), '--workspace', '--no-browser',
-    '--db', join(root,'qa.sqlite3')
+    '--db', join(root,'qa.sqlite3'), '--backup-hour', '9'
   ], {windowsHide:true, stdio:['ignore','pipe','inherit']});
   const lines = createInterface({input:server.stdout});
   let browser;
@@ -94,6 +94,34 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await click(admin,'업무로 돌아가기');
   await admin.locator('#homeWork').waitFor();
 
+  // Import through the review page and check the approval boundary in search.
+  const review = await open(admin.context());
+  await review.goto(new URL('.',url).href);
+  const workbook = execFileSync(process.env.DFPY || 'python',
+    ['-c','import sys,demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
+    {cwd:join(__dirname,'../src/dailyImporter'),windowsHide:true});
+  await review.locator('input[name=daily]').setInputFiles({name:'qa.xlsx',
+    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook});
+  await review.click('#submit');
+  await review.locator('#counts').filter({hasText:'대기 11'}).waitFor();
+  const pendingTitle = await review.inputValue('#f_title');
+  assert.ok(pendingTitle);
+  await review.fill('#f_no','041');
+  await review.fill('#reason','원장 확인');
+  await review.fill('#f_body','QA 원본 대조 완료');
+  await nav(admin,'분석 탐색');
+  await admin.fill('#query',pendingTitle);
+  await admin.locator('#approvedPanel').getByText('해당하는 저장 기록이 없어요.').waitFor();
+  const imported = admin.locator('#approvedPanel').getByText('QA 원본 대조 완료',{exact:true});
+  assert.equal(await imported.count(),0);
+  await click(review,'신규 승인 →');
+  await review.locator('#counts').filter({hasText:'신규 1'}).waitFor();
+  await review.close();
+  await admin.reload();
+  await nav(admin,'분석 탐색');
+  await admin.fill('#query','QA 원본 대조 완료');
+  await imported.waitFor();
+
   const context = await browser.newContext();
   const analyst = await open(context);
   await account(analyst,'login',{login:'lee',password});
@@ -138,7 +166,18 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.equal(await rows.nth(1).locator('textarea').first().inputValue(),'전압 검증 1차');
   await rows.nth(1).locator('select[data-draft-task] option:checked').filter({hasText:'전압 편차 분석'}).waitFor({state:'attached'});
   await rows.nth(1).getByText('행 저장').click();
+  let release;
+  const gate = new Promise(resolve=>{release=resolve});
+  await analyst.route('**/workspace-records',async route=>{
+    await gate;
+    await route.continue();
+  },{times:1});
+  const submitting = analyst.waitForRequest(r=>r.url().endsWith('/workspace-records'));
   await click(analyst,'저장 확정');
+  await submitting;
+  const blocked = await dialog(analyst).getByText('돌아가기',{exact:true}).isDisabled();
+  release();
+  assert.ok(blocked,'cannot reopen an editable row during publication');
   await analyst.locator('#approvedPanel').getByText('전압 편차 분석',{exact:true}).click();
   await click(analyst,'수정');
   await analyst.fill('#revisionBody','전압 검증 2차');
@@ -201,15 +240,46 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await dialog(admin).getByText('KPI 재개').waitFor();
   await close(admin);
   await nav(admin,'설정');
+  await admin.locator('#backupList').getByText(/매일 09:00/).waitFor();
+  await admin.locator('#backupList').getByText('정기 백업',{exact:true}).waitFor();
   await click(admin,'지금 백업');
-  await click(admin,'검증 및 미리보기');
+  await admin.locator('#backupList tr').filter({hasText:'수동 백업'}).getByRole('button').click();
+  await nav(analyst,'Daily');
+  assert.equal(await text(analyst).inputValue(),'두 번째 탭 메모');
+  await text(analyst).fill('백업 이후 변경한 내용');
+  await flushDrafts(analyst);
+  await dialog(admin).getByText(/개인 초안 1건/).waitFor();
+  await dialog(admin).getByText(/이관 활동 1건/).waitFor();
   await admin.fill('#restoreWord','복구');
   await click(admin,'이 시점으로 복구');
   await account(admin,'login',{login:'admin',password});
+  await analyst.reload();
+  await account(analyst,'login',{login:'lee',password:changed});
+  await nav(analyst,'Daily');
+  assert.equal(await text(analyst).inputValue(),'두 번째 탭 메모');
+  await nav(analyst,'분석 탐색');
+  await analyst.fill('#query','QA 원본 대조 완료');
+  await analyst.locator('#approvedPanel').getByText('해당하는 저장 기록이 없어요.').waitFor();
+  assert.equal(await analyst.locator('#approvedPanel').getByText('QA 원본 대조 완료').count(),0);
+  await nav(admin,'분석 탐색');
+  await admin.fill('#query','QA 원본 대조 완료');
+  await imported.waitFor();
   await nav(admin,'KPI 관리');
   await click(admin,'KPI 상세');
   await dialog(admin).getByText('KPI 재개').waitFor();
   await dialog(admin).getByText('전압 편차 분석').click();
   await admin.locator('#taskRecords').getByText('전압 검증 2차').waitFor();
+  await close(admin);
+  await nav(admin,'설정');
+  const safety = admin.locator('#backupList tr').filter({hasText:'복구 전 자동 백업'});
+  await safety.getByRole('button').click();
+  await dialog(admin).getByText(/개인 초안 1건/).waitFor();
+  await admin.fill('#restoreWord','복구');
+  await click(admin,'이 시점으로 복구');
+  await admin.locator('form[data-action=login]').waitFor();
+  await analyst.reload();
+  await account(analyst,'login',{login:'lee',password:changed});
+  await nav(analyst,'Daily');
+  assert.equal(await text(analyst).inputValue(),'백업 이후 변경한 내용');
   assert.deepEqual(errors,[]);
 });

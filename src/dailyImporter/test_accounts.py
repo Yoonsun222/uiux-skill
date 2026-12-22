@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from accounts import Accounts, PUBLIC
 from store import (connect, list_workspace_tasks, workspace_history,
@@ -23,6 +24,34 @@ class AccountTest(unittest.TestCase):
     def test_first_admin_only_once(self):
         with self.assertRaises(PermissionError):
             self.auth.manage(None, dict(action="setup"))
+
+    def test_expiry_removes_the_session(self):
+        sid = self.auth.login(dict(login="root", password=self.password))
+        headers = {"Cookie": self.auth.cookie + "=" + sid}
+        expiry = self.auth.sessions[sid][1]
+        with patch("accounts.time.monotonic", return_value=expiry):
+            self.assertEqual(self.auth.session(headers), (sid, None, ""))
+        self.assertNotIn(sid, self.auth.sessions)
+
+    def test_invalid_membership_rolls_back_account_change(self):
+        self.auth.manage(self.admin, dict(action="create", login="team", name="담당", area="R1",
+                                          role="작성자", password=self.password))
+        sid = self.auth.login(dict(login="team", password=self.password))
+        headers = {"Cookie": self.auth.cookie + "=" + sid}
+        user = self.auth.session(headers)[1]
+        update = dict(action="update", id=user["id"], role="조회자", area="R2", active=True)
+        with self.assertRaises(PermissionError):
+            self.auth.manage(self.admin, dict(update, tasks=[2, 1]))
+        self.assertEqual(self.auth.session(headers)[1], user)
+        self.assertEqual(self.auth.members(user), set())
+        self.auth.manage(self.admin, dict(update, tasks=[2]))
+        self.assertIsNone(self.auth.session(headers)[1])
+
+    def test_account_update_requires_boolean_state_and_valid_target(self):
+        update = dict(action="update", id=self.admin["id"], area="*", role="관리자", tasks=[])
+        for fields in (dict(active="false"), dict(active=True, id=99999), dict(active=True, tasks=[True])):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.auth.manage(self.admin, dict(update, **fields))
 
     def test_area_and_nonparticipant(self):
         rows = self.auth.scope(self.writer, list_workspace_tasks(self.db), "workspace-tasks")

@@ -2,11 +2,12 @@ import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from accounts import Accounts
-from backups import Backups, checksum, recover_as
+from backups import Backups, BackupSchedule, checksum, recover_as
 from store import connect, workspace_history, workspace_record_versions
 
 
@@ -36,6 +37,51 @@ class BackupTest(unittest.TestCase):
 
     def title(self):
         return self.db.execute("SELECT title FROM kpi").fetchone()[0]
+
+    def test_daily_schedule_restart_and_catch_up(self):
+        now = datetime(2026, 12, 21, 18)
+        schedule = BackupSchedule(self.backups, 18)
+        schedule.check(now)
+        scheduled = self.backups.listing()["items"]
+        name, = [item["name"] for item in scheduled if item["kind"] == "scheduled"]
+        self.assertEqual(self.backups.preview(name)["counts"]["account"], 1)
+        restarted = BackupSchedule(self.backups, 18)
+        restarted.check(now + timedelta(hours=23))
+        self.assertEqual(self.backups.listing()["items"], scheduled)
+        restarted.check(now + timedelta(days=1))
+        restarted.check(now + timedelta(days=5, hours=-1))
+        self.assertEqual(len(self.backups.listing()["items"]), 4)
+        self.backups.restore(name)
+        self.assertEqual(self.title(), "변경")
+        self.assertTrue(self.snapshot.exists())
+
+    def test_restart_replaces_a_damaged_scheduled_copy_without_deleting_it(self):
+        now = datetime(2026, 12, 21, 18)
+        first = self.backups.create("scheduled", now)["name"]
+        with (self.backups.folder / first).open("ab") as stream:
+            stream.write(b"broken")
+        BackupSchedule(self.backups, 18).check(now + timedelta(minutes=1))
+        copies = [item["name"] for item in self.backups.listing()["items"] if item["kind"] == "scheduled"]
+        self.assertEqual(len(copies), 2)
+        self.assertIn(first, copies)
+        self.backups.preview(copies[0])
+
+    def test_schedule_waits_for_setup_and_retries_after_failure(self):
+        schedule = BackupSchedule(self.backups, 9)
+        now = datetime(2026, 12, 21, 9)
+        with self.db:
+            self.db.execute("UPDATE account SET active=0")
+        schedule.check(now)
+        self.assertIsNone(schedule.error)
+        with self.db:
+            self.db.execute("UPDATE account SET active=1")
+        with patch.object(self.backups, "create", side_effect=OSError("disk full")):
+            schedule.check(now)
+        self.assertIn("disk full", schedule.error)
+        self.assertEqual(len(self.backups.listing()["items"]), 1)
+        schedule.check(now + timedelta(minutes=1))
+        self.assertIsNone(schedule.error)
+        self.assertEqual(len(self.backups.listing()["items"]), 2)
 
     def test_restore_and_undo(self):
         self.assertEqual(self.backups.preview(self.name)["counts"]["workspace_record"], 1)
@@ -72,6 +118,25 @@ class BackupTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 self.backups.restore(self.name)
         self.assertEqual(self.title(), "변경")
+
+    def test_unreadable_record_payloads_are_not_accepted_for_restore(self):
+        for sql in ("UPDATE workspace_record SET payload='{'",
+                    "UPDATE workspace_record_history SET previous_payload='[]'",
+                    "UPDATE batch SET warnings='{}'",
+                    "INSERT INTO workspace_draft VALUES('a',1,'*',1,'{}')"):
+            with self.subTest(sql=sql):
+                file = self.backups.folder / self.backups.create()["name"]
+                with closing(sqlite3.connect(file)) as db:
+                    db.execute(sql)
+                    db.commit()
+                renamed = file.with_name(file.name[:-72] + checksum(file) + ".sqlite3")
+                file.rename(renamed)
+                with self.assertRaisesRegex(ValueError, "데이터 형식"):
+                    self.backups.preview(renamed.name)
+                with self.assertRaises(ValueError):
+                    self.backups.restore(renamed.name)
+                self.assertEqual(workspace_history(self.db)[0]["body"], "정정")
+                self.assertEqual(self.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
 
     def test_invalid_database_rejected_even_if_checksum_matches(self):
         for sql in ["UPDATE account SET active=0", "DELETE FROM task", "DROP TABLE audit"]:

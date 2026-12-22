@@ -223,16 +223,17 @@ let publishing = false;
 async function publish() {
   if (publishing) return;
   const selected = batch.slice();
-  const confirmButton = dlg.querySelector('footer .pri');
+  const actions = dlg.querySelectorAll('footer button');
 
   publishing = true;
-  confirmButton.disabled = true;
+  for (const button of actions) button.disabled = true;
   try {
     const completed = await withDraftLock(async () => {
       if (connectedWorkspace) {
         // Keep the check, server submission and cleanup in the same critical section.
         await persistNow();
-        if (selected.some(row => draftBase.get(row.id)?.json !== JSON.stringify(row))) {
+        if (selected.some(row => uncertainIds.has(row.id) ||
+            draftBase.get(row.id)?.json !== JSON.stringify(row))) {
           $('#err').textContent = draftSaveLabel();
           return false;
         }
@@ -251,7 +252,7 @@ async function publish() {
     return;
   } finally {
     publishing = false;
-    confirmButton.disabled = false;
+    for (const button of actions) button.disabled = false;
   }
   dlg.close();
   render();
