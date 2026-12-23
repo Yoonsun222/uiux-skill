@@ -6,25 +6,87 @@ from backend.admin.activity_log import record_event
 from backend.migration.extract import clean, day, numbers
 
 
-def list_workspace_tasks(db):
-    return [
-        dict(row)
-        for row in db.execute(
-            "SELECT t.*,k.title AS kpi_title,k.closed_on "
-            "FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no ORDER BY t.title,t.id"
-        )
-    ]
+from backend.work.profiles import decorate, profiles, profile, require_active, save_defaults
 
 
-def list_kpis(db):
-    kpis = {
-        row["no"]: dict(row, tasks=[])
-        for row in db.execute("SELECT no,area,title,description,assignee,due_on,priority,closed_on,closure_summary FROM kpi ORDER BY no")
-    }
-    for task in db.execute("SELECT id,kpi_no,title,status,assignee,next_plan,completion FROM task WHERE kpi_no IS NOT NULL ORDER BY id"):
-        if task["kpi_no"] in kpis:
-            kpis[task["kpi_no"]]["tasks"].append(dict(task))
+TASK_QUERY = """SELECT t.*, k.title AS kpi_title, k.closed_on,
+    COALESCE(s.start_on,'') AS start_on, COALESCE(s.expected_end_on,'') AS expected_end_on
+    FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no
+    LEFT JOIN task_schedule s ON s.task_id=t.id """
+SCHEDULE_LABELS = {"start_on":"업무 시작일", "expected_end_on":"예상 종료일"}
+
+
+def save_schedule(db, task_id, data, previous=None):
+    before = {key: previous[key] if previous else "" for key in SCHEDULE_LABELS}
+    dates = {}
+    for key, label in SCHEDULE_LABELS.items():
+        value = data.get(key, before[key])
+        if not isinstance(value, str) or (value and day(value) != value):
+            raise ValueError(f"{label}을 YYYY-MM-DD 형식의 유효한 날짜로 입력하세요.")
+        dates[key] = value
+    if dates["start_on"] and dates["expected_end_on"] and dates["start_on"] > dates["expected_end_on"]:
+        raise ValueError("예상 종료일은 업무 시작일과 같거나 이후여야 합니다.")
+    if dates == before:
+        return {}
+    db.execute("""INSERT INTO task_schedule(task_id,start_on,expected_end_on) VALUES(?,?,?)
+                  ON CONFLICT(task_id) DO UPDATE SET start_on=excluded.start_on,
+                  expected_end_on=excluded.expected_end_on""",
+               (task_id, dates["start_on"], dates["expected_end_on"]))
+    return dates
+
+
+def list_workspace_tasks(db, *, trash=False):
+    index = profiles(db)
+    rows = db.execute(TASK_QUERY + "ORDER BY t.title,t.id")
+    return [item for row in rows if (item := decorate(row,index,"task"))["deleted"] == trash
+            and not item["parent_deleted"]]
+
+
+def list_kpis(db, *, trash=False):
+    index = profiles(db)
+    kpis = {}
+    for row in db.execute("SELECT no,area,title,description,assignee,due_on,priority,closed_on,closure_summary FROM kpi ORDER BY no"):
+        item = decorate(row,index,"kpi")
+        if item["deleted"] == trash:
+            kpis[row["no"]] = dict(item,tasks=[])
+    for row in db.execute(TASK_QUERY + "WHERE t.kpi_no IS NOT NULL ORDER BY t.id"):
+        if row["kpi_no"] in kpis:
+            item = decorate(row,index,"task")
+            if not item["deleted"]:
+                kpis[row["kpi_no"]]["tasks"].append(item)
     return list(kpis.values())
+
+
+def change_visibility(db, kind, ref, deleted, user):
+    if type(deleted) is not bool or kind not in ("kpi","task"):
+        raise ValueError("삭제 또는 복원할 항목을 확인하세요.")
+    task = kind == "task"
+    if (task and type(ref) is not int) or (not task and not isinstance(ref,str)):
+        raise ValueError("항목 번호를 확인하세요.")
+    with immediate_transaction(db):
+        sql = "SELECT * FROM task WHERE id=?" if task else "SELECT * FROM kpi WHERE no=?"
+        row = db.execute(sql,(ref,)).fetchone()
+        if not row or user["area"] not in ("*",row["area"]):
+            raise PermissionError()
+        if user["role"] != "관리자":
+            allowed = (db.execute("SELECT 1 FROM task_member WHERE task_id=? AND account_id=?",
+                                  (ref,user["id"])).fetchone() if task else row["assignee"]==user["name"])
+            if user["role"] != "작성자" or not allowed:
+                raise PermissionError()
+        if task:
+            require_active(db,row["kpi_no"])
+            parent = db.execute("SELECT closed_on FROM kpi WHERE no=?", (row["kpi_no"],)).fetchone()
+            if not deleted and parent and parent[0] and row["status"] != "완료":
+                raise ValueError("종료한 KPI를 재개한 뒤 업무를 복원하세요.")
+        if profile(db,kind,ref)[1] != deleted:
+            db.execute("""INSERT INTO work_profile(kind,ref,deleted) VALUES(?,?,?)
+                          ON CONFLICT(kind,ref) DO UPDATE SET deleted=excluded.deleted""",
+                       (kind,str(ref),deleted))
+            category = "업무" if task else "KPI"
+            action = category + (" 삭제" if deleted else " 복원")
+            management_event(db,kind,ref,action,user["name"],{"title":row["title"]})
+            record_event(db,category,user["name"],action,f"#{ref} {row['title']}")
+    return {"deleted":deleted}
 
 
 TASK_STATES = ("미착수", "진행 중", "대기", "완료")
@@ -41,6 +103,16 @@ def management_history(db, kind, identity):
         f"SELECT action,actor,detail,created_at FROM management_event WHERE {field}=? ORDER BY id DESC",
         (identity,),
     )]
+
+
+def event_values(labels, old, new, changes):
+    before = {label:old[key] for key,label in labels.items()}
+    after = {label:new[key] for key,label in labels.items()}
+    if changes:
+        before.update(changes["기존 조건"])
+        after.update(dict.fromkeys(changes["기존 조건"], ""))
+        after.update(changes["기본 조건"])
+    return before, after
 
 
 def management_event(db, kind, identity, action, actor, detail):
@@ -63,11 +135,12 @@ def save_task_management(db, data):
         raise ValueError("입력 길이를 확인하세요.")
     with immediate_transaction(db):
         task = db.execute(
-            "SELECT t.*,k.closed_on FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no WHERE t.id=?",
+            TASK_QUERY + "WHERE t.id=?",
             (identity,),
         ).fetchone()
         if not task:
             raise ValueError("업무를 찾을 수 없어요.")
+        require_active(db,task["kpi_no"],identity)
         if task["closed_on"]:
             raise ValueError("KPI를 재개한 뒤 업무를 수정하세요.")
         old_status = task["status"]
@@ -87,14 +160,21 @@ def save_task_management(db, data):
             action = "업무 수정"
         completion = summary if status == "완료" else ""
         detail = {"status": status, "assignee": assignee, "next_plan": plan, "completion": completion, "reason": reason}
-        if not reason and all(task[key] == detail[key] for key in ("status", "assignee", "next_plan", "completion")):
+        dates = save_schedule(db, identity, data, task)
+        detail.update(dates)
+        changes = save_defaults(db,"task",identity,data)
+        if changes:
+            detail["defaults"] = changes["기본 조건"]
+        if not dates and not changes and not reason and all(task[key] == detail[key] for key in ("status", "assignee", "next_plan", "completion")):
             return {"id": identity}
         db.execute("UPDATE task SET status=?,assignee=?,next_plan=?,completion=? WHERE id=?",
                    (status, assignee, plan, completion, identity))
         management_event(db, "task", identity, action, actor, detail)
         labels = {"status":"상태","assignee":"담당자","next_plan":"다음 계획","completion":"완료 요약"}
+        if dates:
+            labels.update(SCHEDULE_LABELS)
         record_event(db,"업무",actor,action,f"#{identity} {task['title']}",
-                     {v:task[k] for k,v in labels.items()}, {v:detail[k] for k,v in labels.items()},reason)
+                     *event_values(labels, task, detail, changes),reason)
     return {"id": identity}
 
 
@@ -126,6 +206,8 @@ def save_kpi_management(db, data):
         row = db.execute("SELECT * FROM kpi WHERE no=?", (no,)).fetchone()
         if not row:
             raise ValueError("KPI를 찾을 수 없어요.")
+        require_active(db,no)
+        changes = None
         if action == "reopen":
             reason = clean(data.get("reason"))
             if not row["closed_on"] or not reason or len(reason) > 1000:
@@ -141,13 +223,16 @@ def save_kpi_management(db, data):
             details = {"title": title, "description": description, **kpi_plan(data, row)}
             db.execute("UPDATE kpi SET title=:title,description=:description,assignee=:assignee,"
                        "due_on=:due_on,priority=:priority WHERE no=:no", dict(details, no=no))
+            changes = save_defaults(db,"kpi",no,data)
+            if changes:
+                details["defaults"] = changes["기본 조건"]
             management_event(db, "kpi", no, "KPI 수정", actor, details)
         else:
             closed_on, summary = (clean(data.get(field)) for field in ("closed_on", "closure_summary"))
             if not summary or len(summary) > 4000 or not closed_on or day(closed_on) != closed_on:
                 raise ValueError("종료일과 결과 요약을 입력하세요.")
             unfinished = [r[0] for r in db.execute(
-                "SELECT title FROM task WHERE kpi_no=? AND status<>'완료' ORDER BY id", (no,)
+                "SELECT title FROM task WHERE kpi_no=? AND status<>'완료' AND NOT EXISTS (SELECT 1 FROM work_profile WHERE kind='task' AND ref=CAST(task.id AS TEXT) AND deleted=1) ORDER BY id", (no,)
             )]
             if unfinished:
                 raise ValueError("미완료 업무를 먼저 정리하세요: " + ", ".join(unfinished))
@@ -157,8 +242,7 @@ def save_kpi_management(db, data):
                   "due_on":"목표일","closed_on":"종료일","closure_summary":"종료 요약"}
         current = db.execute("SELECT * FROM kpi WHERE no=?", (no,)).fetchone()
         record_event(db,"KPI",actor,{"edit":"KPI 수정","close":"KPI 종료","reopen":"KPI 재개"}[action],
-                     f"#{no} {current['title']}",{v:row[k] for k,v in labels.items()},
-                     {v:current[k] for k,v in labels.items()},data.get("reason"))
+                     f"#{no} {current['title']}",*event_values(labels, row, current, changes),data.get("reason"))
     return {"no": no}
 
 
@@ -171,7 +255,8 @@ def add_kpi_task(db, data, creator=None, actor=None):
     title = title.strip()
     if len(title) > 200:
         raise ValueError("업무명은 200자까지 입력할 수 있어요.")
-    with db:
+    with immediate_transaction(db):
+        require_active(db,no)
         inserted = db.execute(
             "INSERT INTO task(area,kpi_no,title) "
             "SELECT area,no,? FROM kpi WHERE no=? AND closed_on IS NULL "
@@ -184,10 +269,12 @@ def add_kpi_task(db, data, creator=None, actor=None):
                 raise ValueError("연결할 KPI를 찾을 수 없어요.")
             if kpi["closed_on"]:
                 raise ValueError("종료한 KPI를 재개한 뒤 업무를 추가하세요.")
-            raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요.")
+            raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요. 휴지통도 확인하세요.")
+        dates = save_schedule(db, inserted.lastrowid, data)
+        save_defaults(db,"task",inserted.lastrowid,data)
         if creator is not None:
             db.execute("INSERT INTO task_member VALUES(?,?)", (creator, inserted.lastrowid))
-        record_event(db,"업무",actor,"업무 등록",f"#{inserted.lastrowid} {title}",after={"KPI 번호":no})
+        record_event(db,"업무",actor,"업무 등록",f"#{inserted.lastrowid} {title}",after={"KPI 번호":no, **{SCHEDULE_LABELS[k]:v for k,v in dates.items()}})
     return {"id": inserted.lastrowid, "kpi_no": no, "title": title}
 
 
@@ -213,6 +300,7 @@ def add_kpi(db, data, actor=None):
              plan["assignee"], plan["due_on"], plan["priority"]),
         )
         if inserted.rowcount != 1:
-            raise ValueError("이미 등록된 KPI 번호예요.")
+            raise ValueError("이미 등록된 KPI 번호예요. 휴지통도 확인하세요.")
+        save_defaults(db,"kpi",no,data)
         record_event(db,"KPI",actor,"KPI 등록",f"#{no} {title}",after={"영역":area,"담당자":plan["assignee"]})
     return {"no": no, "area": area, "title": title}

@@ -6,6 +6,7 @@ import secrets
 import time
 from http.cookies import SimpleCookie
 from backend.database.connection import immediate_transaction
+from backend.work.management import change_visibility
 from backend.daily.workspace_drafts import DRAFT_SCHEMA, list_drafts, save_draft
 from backend.admin.activity_log import record_event
 
@@ -231,6 +232,8 @@ class Accounts:
                 self.db.execute(sql, (user["id"], task_id))
             return {"id":task_id, "favorite":favorite}
         require(user["role"] != "조회자")
+        if action == "work-visibility":
+            return change_visibility(self.db,data["kind"],data["ref"],data["deleted"],user)
         if action == "workspace-draft":
             return self.save_draft(user, data)
         actor = user["name"]

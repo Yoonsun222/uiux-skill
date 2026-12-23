@@ -92,6 +92,15 @@ class BackupTest(unittest.TestCase):
             other.execute("UPDATE workspace_record SET payload=json_set(payload,'$.body','새내용')")
         self.assertEqual(search.page("*", {"q":"정정"})["total"], 0)
 
+    def test_backup_before_profiles_is_upgraded_on_a_copy(self):
+        with self.db:
+            self.db.execute("DROP TABLE work_profile")
+        old = Backups(self.db,self.path)
+        name = old.create()["name"]
+        self.assertEqual(self.backups.preview(name)["counts"]["workspace_record"],1)
+        with closing(sqlite3.connect(old.folder/name)) as original:
+            self.assertIsNone(original.execute("SELECT name FROM sqlite_master WHERE name='work_profile'").fetchone())
+
     def test_daily_schedule_restart_and_catch_up(self):
         now = datetime(2026, 12, 21, 18)
         schedule = BackupSchedule(self.backups, 18)

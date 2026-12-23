@@ -39,11 +39,22 @@ async function loadKpis() {
   try {
     const rows = await workspaceApi.kpis();
     rows.sort((a,b) => taskCollator.compare(a.no,b.no));
+    if (panel !== $('#kpiRegistry')) return;
     managedKpis = rows;
+    renderKpiRows();
+  } catch {
+    panel.innerHTML = empty('KPI 목록을 불러오지 못했어요.') + B('다시 불러오기', 'loadKpis()', 'btn sp');
+  }
+}
+
+function renderKpiRows() {
+    const panel = $('#kpiRegistry');
+    const rows = managedKpis;
+    for(const kpi of rows) sortTasks(kpi.tasks,$('#kpiTaskSort').value);
     panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>';
     appendPages(panel, rows, visible=>visible.map(row => {
         const label = '#' + row.no + ' · ' + row.title;
-        const tasks = row.tasks.map(task => '<li><div class="between"><span>' + esc(task.title) + '　' + taskStateLabel(task.status) + '</span>' +
+        const tasks = row.tasks.map(task => '<li><div class="between"><span>' + esc(task.title) + '　' + taskStateLabel(task.status) + '<br><small>'+scheduleText(task)+'</small></span>' +
           B('기록 보기', 'openKpiTaskRecords(' + Number(task.id) + ',' + JSON.stringify(task.title) + ')', 'link',
             task.title + ' 기록 보기') + '</div></li>').join('');
         return '<article class="box kpiCard" aria-label="' + esc(label) + '"><div class="between"><h3>' + esc(label) +
@@ -53,9 +64,6 @@ async function loadKpis() {
           kpiPlanSummary(row) + (tasks ? '<ul class="sp">' + tasks + '</ul>' : '<p class="muted sp">등록된 업무가 없어요.</p>') + '</article>';
       }).join('') ||
         empty('등록된 KPI가 없어요.'), 30);
-  } catch {
-    panel.innerHTML = empty('KPI 목록을 불러오지 못했어요.') + B('다시 불러오기', 'loadKpis()', 'btn sp');
-  }
 }
 
 function openManagedKpi(no) {
@@ -65,16 +73,16 @@ function openManagedKpi(no) {
   const unfinished = kpi.tasks.filter(task => task.status !== '완료');
   const work = kpi.tasks.map(task => '<li><div class="between">' +
     B(esc(task.title), 'openTaskFromKpi(' + task.id + ')', 'link') +
-    '<small>' + esc(task.status + ' · ' + (task.assignee || '미지정')) + '</small></div></li>').join('');
+    '<small>' + esc(task.status + ' · ' + (task.assignee || '미지정')) + '<br>'+scheduleText(task)+'</small></div></li>').join('');
   const context = '<p class="muted">' + esc(kpi.area + ' · ' + (kpi.closed_on ? '종료' : '운영 중')) + '</p>' +
-    kpiPlanSummary(kpi) + (kpi.description ? '<p class="note">' + esc(kpi.description) + '</p>' : '') +
+    kpiPlanSummary(kpi) + defaultSummary(kpi) + (kpi.description ? '<p class="note">' + esc(kpi.description) + '</p>' : '') +
     (kpi.closed_on ? '<section class="box"><h3>종료 결과</h3><p>종료일 · ' + esc(kpi.closed_on) +
       '</p><p class="note">' + esc(kpi.closure_summary) + '</p></section>' : '') +
     '<h3 class="top">연결된 업무 · ' + kpi.tasks.length + '건</h3>' +
     (work ? '<ul class="sp">' + work + '</ul>' : empty('등록된 업무가 없어요.')) +
     (!kpi.closed_on && unfinished.length ? '<section class="box"><h3>미완료 업무 · ' + unfinished.length +
       '건</h3><ul>' + unfinished.map(task => '<li>' + esc(task.title) + '</li>').join('') + '</ul></section>' : '');
-  const actions = B('KPI 변경 이력', 'openManagementHistory("kpi",managedKpiNo)', 'btn') +
+  const actions = deleteAction('kpi',kpi) + B('KPI 변경 이력', 'openManagementHistory("kpi",managedKpiNo)', 'btn') +
     (kpi.can_manage === false ? '' : kpi.closed_on ? B('KPI 재개','editManagedKpi("reopen")','pri') :
       B('KPI 정보 수정','editManagedKpi("edit")','btn') + B('KPI 종료','editManagedKpi("close")','pri'));
   modal('#' + esc(kpi.no) + ' · ' + esc(kpi.title), context, actions);
@@ -91,7 +99,7 @@ function editManagedKpi(action) {
   if (!kpi) return;
   const fields = action === 'edit' ?
     formField('KPI 제목','title',kpi.title,{required:true}) +
-    kpiPlanFields(kpi) + formField('KPI 설명','description',kpi.description,{multiline:true}) :
+    kpiPlanFields(kpi) + defaultForm(kpi.defaults) + formField('KPI 설명','description',kpi.description,{multiline:true}) :
     action === 'close' ?
       formField('종료일','closed_on',localWorkDate(),{type:'date',required:true}) +
       formField('종료 결과 요약','closure_summary','',{multiline:true,required:true}) :
@@ -125,7 +133,7 @@ function openKpiForm() {
       '<label class="top">KPI 번호<input name="no" maxlength="40" required></label>' +
       '<label class="sp">업무 영역<input name="area" maxlength="100" required></label>' +
       '<label class="sp">KPI 제목<input name="title" maxlength="200" required></label>' +
-      kpiPlanFields() +
+      kpiPlanFields() + defaultForm() +
     '</form>',
     B('취소', 'closeModal()', 'btn') + '<button type="submit" form="newKpi" class="pri">저장</button>');
 }
@@ -134,7 +142,7 @@ function openKpiTaskForm(no, label) {
   modal('KPI 업무 추가',
     '<p class="muted">' + esc(label) + '</p><form id="newKpi" onsubmit="saveKpiEntry(event, true)">' +
     '<input type="hidden" name="kpi_no" value="' + esc(no) + '">' +
-    '<label class="top">업무명<input name="title" maxlength="200" required></label></form>',
+    '<label class="top">업무명<input name="title" maxlength="200" required></label>' + scheduleFields() + defaultForm({},managedKpis.find(k=>k.no===no)?.defaults || {}) + '</form>',
     B('취소', 'closeModal()', 'btn') + '<button type="submit" form="newKpi" class="pri">저장</button>');
 }
 
@@ -142,7 +150,7 @@ async function saveKpiEntry(event, isTask) {
   event.preventDefault();
   if (publishing) return;
   const button = dlg.querySelector('[form="newKpi"]');
-  const data = Object.fromEntries(new FormData(event.currentTarget));
+  const data = workFormData(event.currentTarget);
   const label = isTask ? '업무' : 'KPI';
   publishing = true;
   button.disabled = true;
@@ -166,7 +174,8 @@ async function saveKpiEntry(event, isTask) {
 
 function kpi() {
   if (connectedWorkspace) {
-    return title('KPI 관리', '', readOnly ? '' : B('KPI 추가', 'openKpiForm()', 'pri')) +
+    return title('KPI 관리', '', readOnly ? '' : B('휴지통','openWorkTrash()','btn') + B('KPI 추가', 'openKpiForm()', 'pri')) +
+      '<label class="row top">KPI 내 업무 정렬<select id="kpiTaskSort" onchange="renderKpiRows()"><option value="registered">등록순</option>'+scheduleOptions()+'</select></label>'+
       '<section class="panel top" id="kpiRegistry" aria-live="polite"></section>';
   }
   const panels = [...kpis.keys()].slice(1).concat(0).map(index => {

@@ -27,7 +27,7 @@ async function account(page, action, values) {
   await form.locator('button').click();
 }
 
-test('admin and analyst workflow, concurrent drafts and recovery', {timeout:90000}, async t => {
+async function workspaceFixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'deepflow-qa-'));
   const server = spawn(process.env.DFPY || 'python', [
     '-m','backend.run', '--workspace', '--no-browser',
@@ -67,6 +67,11 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
     return page;
   }
 
+  return {browser, open, errors, url, setBadUpload(value){ checkingBadUpload=value }}
+}
+
+test('admin and analyst workflow, concurrent drafts and recovery', {timeout:90000}, async t => {
+  const {browser, open, errors, url, setBadUpload} = await workspaceFixture(t)
   const admin = await open(await browser.newContext());
   const password = randomUUID(), changed = randomUUID();
   await account(admin,'setup',{login:'admin',name:'관리',password,confirm:password});
@@ -99,12 +104,12 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   // Import through the review page and check the approval boundary in search.
   const review = await open(admin.context());
   await review.goto(new URL('.',url).href);
-  checkingBadUpload = true;
+  setBadUpload(true);
   await review.locator('input[name=daily]').setInputFiles({name:'incomplete.xlsx',
     mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from('incomplete')});
   await review.click('#submit');
   await review.locator('#err').filter({hasText:'Excel 파일을 열 수 없습니다'}).waitFor();
-  checkingBadUpload = false;
+  setBadUpload(false);
   await review.click('#err');
   const workbook = execFileSync(process.env.DFPY || 'python',
     ['-c','import sys; from backend.migration import demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
@@ -344,3 +349,115 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.equal(await text(analyst).inputValue(),'백업 이후 변경한 내용');
   assert.deepEqual(errors,[]);
 });
+
+test('condition inheritance, Daily snapshots, search scope and trash', {timeout:60000}, async t=>{
+  const {browser,open,errors}=await workspaceFixture(t)
+  const p=await open(await browser.newContext({viewport:{width:1366,height:768}}))
+  const password=randomUUID()
+  await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
+  await nav(p,'KPI 관리')
+  await click(p,'KPI 추가')
+  for(const [key,v] of Object.entries({no:'14',area:'R1',title:'RF 분석',default_호기:'E1',default_설비명:'ETCH',default_PM:'PM1'}))
+    await field(p,key).fill(v)
+  await submit(p)
+  await click(p,'업무 추가')
+  assert.equal(await field(p,'default_호기').getAttribute('placeholder'),'KPI · E1')
+  await field(p,'title').fill('RF 실험')
+  await field(p,'default_호기').fill('E2')
+  await field(p,'default_Step').fill('10, 15')
+  await submit(p)
+  await nav(p,'Daily')
+  await click(p,'기록 추가')
+  const row=p.locator('.entry tbody tr').first()
+  await row.locator('[data-draft-task]').selectOption({label:'RF 실험'})
+  await row.locator('textarea').first().fill('분리 저장 검증')
+  await click(p,'조건 적용')
+  const cond=name=>dialog(p).getByLabel(name+' a',{exact:true})
+  assert.equal(await cond('호기').inputValue(),'E2')
+  assert.equal(await cond('설비명').inputValue(),'ETCH')
+  assert.equal(await cond('PM').inputValue(),'PM1')
+  await cond('호기').fill('E3')
+  await click(p,'초안에 적용')
+  await click(p,'행 저장')
+  await click(p,'저장 확정')
+  await p.locator('#approvedPanel').getByText('분리 저장 검증').waitFor()
+  await p.reload()
+  await nav(p,'전체 업무')
+  await click(p,'RF 실험')
+  await click(p,'업무 정보 수정')
+  await field(p,'default_호기').fill('E4')
+  await submit(p)
+  await dialog(p).getByText('E4',{exact:true}).waitFor()
+  await close(p)
+  await nav(p,'분석 탐색')
+  const unit=p.locator('.searchPanel').getByLabel('호기',{exact:true})
+  const basis=p.getByLabel('검색 기준')
+  const panel=p.locator('#approvedPanel')
+  await unit.fill('E3')
+  await panel.getByText('분리 저장 검증').waitFor()
+  for(const [mode,v] of [['task','E4'],['kpi','E1']]){
+    await basis.selectOption(mode)
+    await unit.fill(v)
+    await panel.locator('.conditionSummary').getByText(v,{exact:true}).waitFor()
+  }
+  await nav(p,'KPI 관리')
+  await click(p,'KPI 상세')
+  await click(p,'KPI 삭제')
+  await click(p,'휴지통으로 이동')
+  await p.locator('#kpiRegistry').getByText('등록된 KPI가 없어요.').waitFor()
+  await click(p,'휴지통')
+  await click(p,'복원')
+  await click(p,'KPI 상세')
+  await dialog(p).getByText('RF 실험',{exact:true}).first().click()
+  await click(p,'업무 삭제')
+  await click(p,'휴지통으로 이동')
+  await p.locator('#kpiRegistry').getByText('등록된 업무가 없어요.').waitFor()
+  await nav(p,'분석 탐색')
+  await basis.selectOption('activity')
+  await unit.fill('E3')
+  await panel.getByText('분리 저장 검증').waitFor()
+  await nav(p,'KPI 관리')
+  await click(p,'휴지통')
+  await click(p,'복원')
+  await p.locator('#kpiRegistry').getByText('RF 실험',{exact:false}).first().waitFor()
+  assert.deepEqual(errors,[])
+})
+
+test('task schedule sorting, missing dates and edits', {timeout:60000}, async t=>{
+  const {browser,open,errors}=await workspaceFixture(t)
+  const p=await open(await browser.newContext())
+  const password=randomUUID()
+  await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
+  await nav(p,'KPI 관리')
+  await click(p,'KPI 추가')
+  for(const [key,v] of Object.entries({no:'30',area:'R1',title:'일정 관리'})) await field(p,key).fill(v)
+  await submit(p)
+  for(const [name,start,end] of [['A','',''],['B','2026-11-15','2026-11-23'],['C','2026-11-12','2026-11-27']]){
+    await click(p,'업무 추가')
+    await field(p,'title').fill(name)
+    await field(p,'start_on').fill(start)
+    await field(p,'expected_end_on').fill(end)
+    await submit(p)
+    await p.locator('#kpiRegistry li').nth('ABC'.indexOf(name)).waitFor()
+  }
+  const orders={start_on:'CBA','-start_on':'BCA',expected_end_on:'BCA','-expected_end_on':'CBA'}
+  for(const [sort,expect] of Object.entries(orders)){
+    await p.selectOption('#kpiTaskSort',sort)
+    assert.equal((await p.locator('#kpiRegistry li').allTextContents()).map(t=>t[0]).join(''),expect)
+  }
+  await p.reload()
+  await nav(p,'전체 업무')
+  await p.locator('#workspaceTasks tbody tr').nth(2).waitFor()
+  for(const [sort,expect] of Object.entries(orders)){
+    await p.selectOption('#taskSort',sort)
+    assert.equal((await p.locator('#workspaceTasks .name').allTextContents()).join(''),expect)
+  }
+  await p.locator('#workspaceTasks .name').filter({hasText:/^A$/}).click()
+  await click(p,'업무 정보 수정')
+  await field(p,'expected_end_on').fill('2026-12-10')
+  await submit(p)
+  await dialog(p).getByText(/예상 종료 2026-12-10/).waitFor()
+  await close(p)
+  assert.equal((await p.locator('#workspaceTasks .name').allTextContents()).join(''),'ACB')
+  assert.deepEqual(errors,[])
+})

@@ -88,13 +88,17 @@ function selectDailyTask(id, selection) {
   const row = draft(id)
   const taskId = selection.startsWith('db:') ? Number(selection.slice(3)) : null
   const demoIndex = taskId ? -1 : Number(selection)
-  if (row.c && (row.taskId !== taskId || row.t !== demoIndex)) {
-    row.c = null
-    msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')
-  }
+  const changed = row.taskId !== taskId || row.t !== demoIndex
+  const hadConditions = !!row.c
   row.taskId = taskId
   row.t = demoIndex
-  row.taskTitle = dailyTask(row)?.title || ''
+  const task = dailyTask(row)
+  row.taskTitle = task?.title || ''
+  if (changed) {
+    row.c = defaultsForTask(task)
+    if (row.c) msg('업무 기본 조건을 불러왔어요. 조건 적용에서 수정할 수 있어요.')
+    else if (hadConditions) msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')
+  }
   save()
   render()
 }

@@ -20,6 +20,7 @@ const workspaceApi = (() => {
     backup: (path, data) => data ? post(path, data) : get(path),
     favorite: (id,favorite) => post('task-favorite',{id,favorite}),
     saveDraft: (id,version,row) => post('workspace-draft',{id,version,row},AbortSignal.timeout(15000)),
+    trash: () => read(get("trash")),
     tasks: () => read(get('workspace-tasks')),
     kpis: () => read(get('kpis')),
     history: date => read(get('workspace-history' + (date ? '?date=' + encodeURIComponent(date) : ''))),

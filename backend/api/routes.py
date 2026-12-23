@@ -26,6 +26,12 @@ def read_api(action, path, user, db, accounts, backups, schedule):
         result.update(hour=schedule.hour, error=schedule.error, running=schedule.running)
     elif action == "directory":
         result = accounts.directory(user)
+    elif action == "trash":
+        require(user["role"] != "조회자")
+        groups = accounts.scope(user,list_kpis(db,trash=True),"kpis")
+        tasks = accounts.scope(user,list_workspace_tasks(db,trash=True),"workspace-tasks")
+        result = dict(kpis=[k for k in groups if k["can_manage"]],
+                      tasks=[t for t in tasks if t["can_edit"] or user["role"]=="관리자"])
     elif action == "kpis":
         result = list_kpis(db)
     elif action == "management-history":
@@ -90,7 +96,7 @@ def write_api(action, body, content_type, user, db, accounts, backups, search):
         accounts.sessions.clear()
     elif action == "upload":
         result = import_upload(db, content_type, body, user["name"])
-    elif action in ("kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records","task-favorite","workspace-draft"):
+    elif action in ("work-visibility","kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records","task-favorite","workspace-draft"):
         result = accounts.write(user,action,json.loads(body))
     elif action == "save":
         result = decide(db, dict(json.loads(body), reviewer=user["name"]))

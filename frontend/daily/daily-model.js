@@ -6,7 +6,7 @@ function canCompare(mode, index) {
 function conditionSets(c) {
   if (!c) return []
   return (c.mode ? [c.a, c.b] : [c.a]).map((values) =>
-    Object.fromEntries(fields.map((name, i) => [name, values[i]])),
+    Object.fromEntries(fields.map((name, i) => [name, values[i] ?? ''])),
   )
 }
 
@@ -17,9 +17,13 @@ function value(c, i) {
 
 function conditionText(c) {
   if (!c) return '조건 없음'
-  return [modes[c.mode], ...fields.map((key, i) => (key === 'Step' ? 'Step ' : '') + value(c, i))].join(
-    ' · ',
-  )
+  const parts = fields.flatMap((key,i)=>c.a[i] || c.b[i] ? [key+' '+value(c,i)] : [])
+  return parts.length ? [modes[c.mode], ...parts].join(' · ') : '필요한 조건만 입력하세요.'
+}
+
+function defaultsForTask(task) {
+  const values = fields.map(key=>task?.effective?.[key] || '')
+  return values.some(Boolean) ? {mode:0,a:values,b:[...values]} : null
 }
 
 function matchesCondition(c, index, filter) {
@@ -28,7 +32,7 @@ function matchesCondition(c, index, filter) {
   const normalize = (s) => s.trim().toLowerCase()
   const values = conditionSets(c).map((set) => normalize(set[fields[index]]))
   if (values.includes(normalize(filter))) return true
-  const tokens = index === 3 ? values.flatMap((v) => v.split(',').map(normalize)) : values
+  const tokens = [0, 3, 4].includes(index) ? values.flatMap((v) => v.split(',').map(normalize)) : values
   return filter.split(',').every((term) => tokens.includes(normalize(term)))
 }
 

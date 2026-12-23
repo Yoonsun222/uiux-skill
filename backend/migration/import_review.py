@@ -1,5 +1,6 @@
 import json, re
 
+from backend.work.profiles import require_active
 from backend.database.connection import immediate_transaction, digest, dump
 from backend.admin.activity_log import record_event
 from backend.migration.people import combine, names
@@ -200,6 +201,7 @@ def decide(db, v):
                 "SELECT id,status FROM task WHERE area=? AND kpi_no IS ? AND title=?",
                 (area, no or None, title),
             ).fetchone()
+            require_active(db,no,task["id"] if task else None)
             if task and task["status"] == "완료":
                 raise ValueError("완료한 업무를 재개한 뒤 활동을 반영하세요.")
             tid = (

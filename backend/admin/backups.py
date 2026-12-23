@@ -11,7 +11,8 @@ import threading
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from backend.daily.conditions import record_conditions
+from backend.daily.conditions import record_conditions, validate_defaults
+from backend.database.connection import PROFILE_SCHEMA, SCHEDULE_SCHEMA
 from backend.admin.activity_log import ensure_log, record_event
 
 NAME = re.compile(r"(manual|safety|scheduled)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
@@ -40,6 +41,7 @@ def check_payloads(db, tables):
         ("management_event", "detail", dict),
         ("fragment", "payload", dict),
         ("revision", "conditions", dict),
+        ("work_profile", "defaults", dict),
         ("batch", "registry", dict),
         ("batch", "mapping", dict),
         ("batch", "warnings", list),
@@ -57,6 +59,8 @@ def check_payloads(db, tables):
                 value = json.loads(raw)
                 if not isinstance(value, expected):
                     raise ValueError()
+                if table == "work_profile":
+                    validate_defaults(value)
                 if table == "workspace_draft" and (value.get("id") != key
                         or not isinstance(value.get("d"), str) or not isinstance(value.get("what"), str)):
                     raise ValueError()
@@ -114,9 +118,11 @@ def verified(path, expected):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as source:
         source.execute("PRAGMA trusted_schema=OFF")
         prior = schema(source)
-        legacy = [[entry for entry in expected if entry[1] not in missing | log]
+        legacy = [[entry for entry in expected if entry[1] not in missing | log | profile | schedule]
                   for missing in (set(), {"workspace_draft"}, {"workspace_draft", "task_favorite"})
-                  for log in (set(), {"activity_log"})]
+                  for log in (set(), {"activity_log"})
+                  for profile in (set(), {"work_profile"})
+                  for schedule in (set(), {"task_schedule"})]
         if prior != expected and prior in legacy:
             # Upgrade only the known previous schema, never the original snapshot.
             from backend.admin.accounts import FAVORITE_SCHEMA
@@ -126,6 +132,8 @@ def verified(path, expected):
                 copy_db(source, upgraded)
                 upgraded.execute(FAVORITE_SCHEMA)
                 upgraded.execute(DRAFT_SCHEMA)
+                upgraded.execute(PROFILE_SCHEMA)
+                upgraded.execute(SCHEDULE_SCHEMA)
                 with upgraded:
                     ensure_log(upgraded)
                 yield upgraded, inspect(upgraded, expected)

@@ -112,6 +112,11 @@ let searchTimer;
 let comparedRows = [];
 function searchApproved(){
   clearTimeout(searchTimer);
+  if(search.basis && search.basis!=='activity'){
+    ++approvedRequest;
+    searchTimer=setTimeout(()=>{ if(page===4) searchDefaults() },120);
+    return;
+  }
   ++approvedRequest;
   approvedStatus = 'SQLite 기록을 불러오는 중…';
   displayApproved();

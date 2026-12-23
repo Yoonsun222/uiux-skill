@@ -4,6 +4,9 @@ let temp,
 function configure(id) {
   editing = true
   temp = clone(draft(id))
+  if (temp.c) {
+    for (const side of ['a','b']) temp.c[side] = fields.map((key,i)=>temp.c[side][i] || '')
+  }
   prior = !temp.taskId && L.find((o) => o.t === temp.t && o.d <= temp.d && o.c)
   config()
 }
@@ -13,6 +16,8 @@ function config() {
   modal(
     '상세 설정 · ' + esc(draftTaskName(o)),
     `<div class="between top"><h3>분석 조건</h3><div class="row">${prior ? B('이전 조건 가져오기', 'temp.c=clone(prior.c);config()', 'btn') : ''}${B(c ? '조건 제거' : '조건 추가', c ? 'temp.c=null;config()' : "temp.c={mode:0,a:Array(fields.length).fill(''),b:Array(fields.length).fill('')};config()", 'btn')}</div></div>` +
+      (defaultsForTask(dailyTask(o)) ? '<p class="muted sp">이 일지에서 바꾼 조건은 업무와 다른 일지에 영향을 주지 않습니다.</p>'+
+        B('업무 기본값 다시 적용','temp.c=defaultsForTask(dailyTask(temp));config()','link') : '') +
       (c ? conditionTable(c) : empty('조건 없이도 기록할 수 있어요.')) +
       ['method', 'memo', 'members', 'url']
         .map(
@@ -38,11 +43,12 @@ function applyConfig() {
   if (c) {
     syncC()
     if (
-      [...c.a, ...c.b].some((v) => !v) ||
+      (c.mode && c.a.some((v,i)=>v !== c.b[i] && (!v || !c.b[i]))) ||
       (c.mode && c.a.every((v, i) => v.toLowerCase() === c.b[i].toLowerCase()))
     )
-      return ($('#err').textContent = '모든 조건을 채우고 비교 대상의 차이를 확인하세요.')
+      return ($('#err').textContent = '비교할 항목에 서로 다른 대상 A와 B 값을 입력하세요.')
   }
+  if (c && !c.a.some(Boolean)) temp.c=null
   editing = false
   Object.assign(draft(temp.id), temp)
   save()

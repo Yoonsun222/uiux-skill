@@ -3,6 +3,7 @@ from datetime import date
 
 from backend.database.connection import immediate_transaction, dump
 from backend.daily.conditions import record_conditions
+from backend.work.profiles import require_active
 from backend.admin.activity_log import record_event
 from backend.work.management import management_event
 from backend.daily.workspace_drafts import DraftConflict, consume_draft, valid_draft_id
@@ -68,6 +69,7 @@ def save_workspace_records(db, rows, user=None):
                 ).fetchone()
                 if task is None:
                     raise ValueError("연결할 KPI 업무를 찾을 수 없어요.")
+                require_active(db,task["kpi_no"],task_id)
                 if task["closed_on"] or task["status"] == "완료":
                     raise ValueError("종료한 KPI 또는 완료한 업무를 재개한 뒤 기록하세요.")
                 record["task"] = task["title"]

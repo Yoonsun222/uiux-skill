@@ -173,3 +173,18 @@ main{padding:20px 3.7% 42px}.pageTitle{gap:14px}.pageTitle h1{font-size:23px}.pa
 @media(max-width:650px){.hero{display:flex;flex-direction:column;padding:16px;gap:3px}.hero h2{font-size:18px}.hero button{order:5;align-self:flex-start;margin:11px 0 0}.heroAction p{margin-top:4px}.heroMeta{flex-wrap:wrap}}
 
 .brand{cursor:pointer}.marks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin-top:14px}.marks button{border:1px solid #e8eaf4;padding:24px 10px;gap:9px}.marks .on{border-color:#594cee}.marks small{margin-right:8px}.marks strong{font:700 22px Arial;letter-spacing:-1px;color:#171c38}.marks svg,.brand svg{width:32px;height:32px}
+
+.conditionDefaults{border:1px solid var(--b);border-radius:12px;margin:16px 0 0;padding:12px;min-width:0}
+.conditionDefaults legend{font-weight:700;padding:0 5px}
+.conditionDefaults>div,.conditionSummary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:10px;margin-top:10px}
+.conditionDefaults input{width:100%;display:block;margin-top:4px}
+.conditionDefaults input::placeholder{color:#656888}
+dialog footer:has(.removeWork){flex-wrap:wrap}
+dialog .removeWork{color:#ae3232;margin-right:auto}
+
+.dailyConditions{display:block;color:var(--teal);margin:5px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.searchPanel .searchFilters{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}
+
+.taskDates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+.taskDates input{width:100%}
+#workspaceTasks .tasks .dateCell{white-space:nowrap;min-width:102px}

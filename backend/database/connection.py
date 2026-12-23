@@ -19,6 +19,18 @@ def immediate_transaction(db):
         yield
 
 
+SCHEDULE_SCHEMA = """CREATE TABLE IF NOT EXISTS task_schedule(
+    task_id INTEGER PRIMARY KEY REFERENCES task(id),
+    start_on TEXT NOT NULL DEFAULT '', expected_end_on TEXT NOT NULL DEFAULT '',
+    CHECK(start_on='' OR expected_end_on='' OR start_on<=expected_end_on))"""
+
+
+PROFILE_SCHEMA = """CREATE TABLE IF NOT EXISTS work_profile(
+    kind TEXT NOT NULL CHECK(kind IN ('kpi','task')), ref TEXT NOT NULL,
+    defaults TEXT NOT NULL DEFAULT '{}', deleted INTEGER NOT NULL DEFAULT 0 CHECK(deleted IN (0,1)),
+    PRIMARY KEY(kind,ref))"""
+
+
 def connect(path):
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
@@ -85,6 +97,8 @@ def connect(path):
             for column, definition in additions.items():
                 if column not in columns:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        db.execute(PROFILE_SCHEMA)
+        db.execute(SCHEDULE_SCHEMA)
         ensure_log(db)
     db.execute("CREATE INDEX IF NOT EXISTS workspace_task ON workspace_record(task_id)")
     db.commit()

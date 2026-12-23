@@ -28,7 +28,7 @@ function entry(o) {
       ['조치 내용', '조치 결과'],
       ['업무 내용', '특이 사항'],
     ][o.type]
-  return `<tr id="r${id}"><td><input type="checkbox" aria-label="저장할 행 선택" ${chosen.has(id) ? 'checked' : ''} onchange="chooseDraft('${id}',this.checked)"></td>${dailyTaskCell(o, id, action)}${['what', 'result'].map((k, i) => `<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}${dailyPlanCell(o, action)}<td>${connectedWorkspace ? B('행 저장', "confirmShare('" + id + "')", 'btn saveRow', '현재 행 저장 확인') : ''}${B(o.c ? '조건 적용' : '상세 설정', "configure('" + id + "')", o.c ? 'on' : 'btn')}${B('삭제', "discard('" + id + "')", 'muted')}</td></tr>`
+  return `<tr id="r${id}"><td><input type="checkbox" aria-label="저장할 행 선택" ${chosen.has(id) ? 'checked' : ''} onchange="chooseDraft('${id}',this.checked)"></td>${dailyTaskCell(o, id, action)}${['what', 'result'].map((k, i) => `<td data-title="${labels[i]}"><textarea aria-label="${labels[i]}" rows="3" placeholder="${labels[i]}" oninput="${action(k)}this.value)">${esc(o[k])}</textarea></td>`).join('')}${dailyPlanCell(o, action)}<td>${connectedWorkspace ? B('행 저장', "confirmShare('" + id + "')", 'btn saveRow', '현재 행 저장 확인') : ''}${B(o.c ? '조건 적용' : '상세 설정', "configure('" + id + "')", o.c ? 'on' : 'btn',conditionText(o.c))}${B('삭제', "discard('" + id + "')", 'muted')}</td></tr>`
 }
 
 function dailyWeek(start) {
@@ -62,7 +62,7 @@ function dailySheet(a) {
 }
 
 function dailyTaskCell(o, id, action) {
-  return `<td><select aria-label="업무" data-draft-task="${id}" onchange="selectDailyTask('${id}',this.value)">${dailyTaskOptions(o)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types, o.type)}</select><div class="dailyReuse">${o.taskId || (!connectedWorkspace && o.t >= 0) ? B('이전 기록', "previousDaily('" + id + "')", 'link') : ''}${o.taskId || o.t >= 0 ? B('같은 업무 추가', "repeatDaily('" + id + "')", 'link', '업무, 활동 유형, 분석 조건, 방법과 참여자를 유지한 새 행') : ''}</div></td>`
+  return `<td><select aria-label="업무" data-draft-task="${id}" onchange="selectDailyTask('${id}',this.value)">${dailyTaskOptions(o)}</select><select aria-label="활동 유형" onchange="${action('type')}+this.value,true)">${opts(types, o.type)}</select>${o.c && connectedWorkspace ? '<small class="dailyConditions" title="'+esc(conditionText(o.c))+'">'+esc(conditionText(o.c))+'</small>' : ''}<div class="dailyReuse">${o.taskId || (!connectedWorkspace && o.t >= 0) ? B('이전 기록', "previousDaily('" + id + "')", 'link') : ''}${o.taskId || o.t >= 0 ? B('같은 업무 추가', "repeatDaily('" + id + "')", 'link', '업무, 활동 유형, 분석 조건, 방법과 참여자를 유지한 새 행') : ''}</div></td>`
 }
 
 function dailyPlanCell(o, action) {
