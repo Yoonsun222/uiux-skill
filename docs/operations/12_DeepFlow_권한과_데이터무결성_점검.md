@@ -9,9 +9,9 @@
 | 개인 초안 | 같은 업무 참여자도 타인의 초안을 수정·삭제·확정할 수 없다. 여러 행의 확정 도중 버전 충돌이 발생하면 앞선 행의 확정과 초안 삭제도 취소한다. | test_workspace_drafts.py |
 | 확정 기록 | 이전 버전에서 보낸 정정은 거부한다. 기존 본문, 수정자, 수정 사유와 버전을 유지한다. 같은 저장 요청을 다시 받아도 중복 등록하지 않는다. | test_workspace_drafts.py, test_daily_retry.py |
 | 백업 | 파일 검사값, DB 구조, 참조, 관리자 계정, 주요 JSON 자료형을 검사한다. 손상된 기록은 미리보기와 복구 단계에서 거부한다. 복구 전 백업 실패 시 원래 DB를 유지한다. | test_backups.py, test_favorites.py |
-| 화면 연동 | 관리자와 작성자의 영역별 검색, 두 탭의 동시 작성, 복구 후 재로그인과 복구 취소를 확인한다. | tests/workflow.test.cjs |
+| 화면 연동 | 관리자와 작성자의 영역별 검색, 두 탭의 동시 작성, 복구 후 재로그인과 복구 취소를 확인한다. | tests/integration/workflow.test.cjs |
 
-Python 테스트는 `src/dailyImporter`에서 `python -m unittest discover`로 실행한다. 브라우저 테스트는 Playwright와 Chromium이 준비된 환경에서 저장소 루트의 `node --test tests/*.test.cjs`로 실행한다.
+Python 테스트는 저장소 루트에서 `python -m unittest discover -s tests/backend`로 실행한다. 브라우저 테스트는 Playwright와 Chromium이 준비된 환경에서 저장소 루트의 `node --test tests/frontend/*.test.cjs tests/integration/*.test.cjs`로 실행한다.
 
 ## 운영 전 남은 확인
 

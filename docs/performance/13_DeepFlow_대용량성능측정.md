@@ -32,6 +32,6 @@ Windows 로컬 서버, Chromium 145 헤드리스, 1536×864에서 실제 화면 
 
 ## 재실행
 
-기존 브라우저 통합 테스트와 같은 Playwright·Chromium 환경에서 저장소 루트의 `node tests/benchmark.cjs`를 실행한다. Python에 openpyxl이 필요하다. 필요하면 `DFPY`와 `CHROMIUM_PATH`에 실행 경로를 지정한다. `--small`은 소형만, `--filtered`는 분석 탐색에 검색어를 먼저 넣는다. 임시 폴더에서만 DB를 만들고 종료 시 정리한다. 백업 복구 후에는 기존 기록 수에 신규 3건을 더한 값과 일치하는지 검사한다.
+기존 브라우저 통합 테스트와 같은 Playwright·Chromium 환경에서 저장소 루트의 `node tests/performance/benchmark.cjs`를 실행한다. Python에 openpyxl이 필요하다. 필요하면 `DFPY`와 `CHROMIUM_PATH`에 실행 경로를 지정한다. `--small`은 소형만, `--filtered`는 분석 탐색에 검색어를 먼저 넣는다. 임시 폴더에서만 DB를 만들고 종료 시 정리한다. 백업 복구 후에는 기존 기록 수에 신규 3건을 더한 값과 일치하는지 검사한다.
 
 [측정 원본](13_benchmark.json)에서 기준 커밋과 회차별 값을 확인할 수 있다.

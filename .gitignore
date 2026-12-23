@@ -7,3 +7,8 @@ venv/
 /src/dailyImporter/*.sqlite3*
 *.backups/
 *.errors.log*
+
+# Local SQLite databases and sidecars, including explicitly selected paths
+*.sqlite3*
+*.sqlite
+*.db

@@ -13,12 +13,12 @@
 
 ## 현재 경계
 
-- 브라우저는 `ui/DeepFlow_v5.html`에서 `ui/workspace/`의 일반 스크립트와 CSS를 읽는다. 단독 파일 실행을 유지하기 위해 로드 순서와 전역 함수는 남아 있다. 배포할 때 HTML과 하위 폴더를 함께 복사한다.
+- 브라우저는 `frontend/index.html`에서 `frontend/`의 일반 스크립트와 CSS를 읽는다. 단독 파일 실행을 유지하기 위해 로드 순서와 전역 함수는 남아 있다. 배포할 때 HTML과 하위 폴더를 함께 복사한다.
 - `draft-storage.js`가 브라우저 초안 이전, 탭 간 동기화, 저장 재시도와 상태 표시를 담당한다. `core.js` 다음에 불러온다.
 - `workspace_drafts.py`가 SQLite 초안 조회·저장·삭제에 계정과 영역을 적용하고 변경 시 버전을 확인한다. 자동 저장은 `Accounts.save_draft`, 일괄 확정은 `save_workspace_records`가 트랜잭션을 관리한다.
 - `api.js`가 업무 화면의 HTTP 요청을 보내고 `daily-model.js`가 Daily 초안을 변환한다. `daily.js`는 입력, `records.js`는 기록 조회와 수정, `search.js`는 검색, `home.js`, `tasks.js`, `kpi.js`는 화면별 표시를 담당한다. 계정·Excel 이관 화면의 HTTP 처리는 별도다.
-- `src/dailyImporter/run.py`는 HTTP 경로와 세션 확인을 담당한다. `accounts.py`가 역할·열람 영역·업무 참여를 검사한다. 기존 명령행 도구와 테스트의 `store.py` 호출은 유지한다.
-- `database.py`는 SQLite 연결과 스키마·뷰, `management.py`는 KPI·업무·변경 이력, `daily_records.py`는 확정·수정·통합 조회, `import_review.py`는 Excel 검토·승인을 맡는다.
+- `backend/run.py`는 HTTP 경로와 세션 확인을 담당한다. `accounts.py`가 역할·열람 영역·업무 참여를 검사한다. 기존 명령행 도구와 테스트의 `store.py` 호출은 유지한다.
+- `database/connection.py`는 SQLite 연결과 스키마·뷰, `management.py`는 KPI·업무·변경 이력, `daily_records.py`는 확정·수정·통합 조회, `import_review.py`는 Excel 검토·승인을 맡는다.
 - 서버는 단일 PC용이며 HTTP 요청을 순차 처리한다. `history_query.py`가 열람 영역을 적용해 분석 탐색 목록, Daily 달력, 업무별 이력을 조회한다. 분석 탐색은 100건씩 반환하며 비교 선택 기록을 별도로 확인한다. [저장 구조 검토와 조회 측정](../performance/14_DeepFlow_저장구조와_조회성능.md)을 참고한다.
 
 ## 실제 데이터와 예시 구분
