@@ -29,6 +29,10 @@ class ConditionTests(unittest.TestCase):
             self.assertEqual(row["condition_sets"], [self.a, self.b])
             self.assertEqual(row["conditions"]["Recipe"], "A/B / R,2")
         for query in ({"recipe": "A"}, {"recipe": "R"}, {"sensor": "Power"}, {"step": "1"}):
+            self.assertTrue(self.query(**query))
+        self.assertEqual(len(self.query(recipe=" a, r ", sensor="pow", step="1, 5")), 1)
+        self.assertEqual(len(self.query(recipe="LD")), 1)
+        for query in ({"recipe": "B / R"}, {"recipe": "R,Z"}, {"sensor": "watt"}, {"step": "99"}):
             self.assertFalse(self.query(**query))
 
     def test_invalid_pairs_do_not_partially_publish(self):

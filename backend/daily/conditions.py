@@ -1,5 +1,4 @@
 """Daily A/B snapshots and compatibility with older flat Excel and Daily values."""
-import re
 
 FIELDS = ("호기", "Recipe", "PM", "Step", "Sensor")
 DEFAULT_FIELDS = FIELDS + ("설비 분류", "설비명", "Layer")
@@ -53,17 +52,8 @@ def record_conditions(row):
     return dict(mode=mode, condition_sets=sets, conditions=flat)
 
 
-def matches_dimension(row, key, query):
-    sets = row.get("condition_sets")
-    if sets:
-        values = [item.get(key, "").strip().lower() for item in sets]
-        if query in values:
-            return True
-        if key in ("Step","호기","Sensor"):
-            values = [part.strip() for v in values for part in v.split(",")]
-    else:
-        raw = str(row.get("conditions", {}).get(key, "")).strip().lower()
-        if query == raw:
-            return True
-        values = [v.strip() for v in re.split("[,/]", raw)]
-    return all(t.strip() in values for t in query.split(","))
+def matches_dimension(row, key, terms):
+    """Each fragment must occur within one value, never across an A/B boundary."""
+    sets = row.get("condition_sets") or [row.get("conditions", {})]
+    values = [str(item.get(key) or "").lower() for item in sets]
+    return all(any(term in value for value in values) for term in terms)

@@ -50,7 +50,7 @@ class HistoryQueryTest(unittest.TestCase):
         self.assertEqual(self.query(q="샘플",scope=2)["total"],0)
         self.assertEqual(self.query(q="RF 확인",scope=2)["total"],101)
         self.assertEqual(self.query(q="step",scope=1,area="R")["total"],101)
-        self.assertEqual(self.query(step="1",area="R")["total"],0)
+        self.assertEqual(self.query(step="1",area="R")["total"],101)
         self.assertEqual(self.query(start="2099-01-01")["total"],0)
         self.assertEqual(self.query(q="샘플 101")["rows"][0]["activity_id"],-101)
 
@@ -100,4 +100,4 @@ class HistoryQueryTest(unittest.TestCase):
             self.db.execute("UPDATE workspace_record SET payload=? WHERE id=1", (
                 json.dumps({"body":"측정","conditions":{"Recipe":"공정42","Step":"19 / 21"}}),))
         self.assertEqual(self.query(recipe="공정42",step="19,21")["total"], 1)
-        self.assertEqual(self.query(recipe="공정4")["total"], 0)
+        self.assertEqual(self.query(recipe="공정4")["total"], 1)

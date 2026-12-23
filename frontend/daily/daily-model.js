@@ -28,12 +28,11 @@ function defaultsForTask(task) {
 
 function matchesCondition(c, index, filter) {
   if (!filter) return true
+  const terms = filter.toLowerCase().split(',').map(term => term.trim()).filter(Boolean)
+  if (!terms.length) return true
   if (!c) return false
-  const normalize = (s) => s.trim().toLowerCase()
-  const values = conditionSets(c).map((set) => normalize(set[fields[index]]))
-  if (values.includes(normalize(filter))) return true
-  const tokens = [0, 3, 4].includes(index) ? values.flatMap((v) => v.split(',').map(normalize)) : values
-  return filter.split(',').every((term) => tokens.includes(normalize(term)))
+  const values = (c.mode ? [c.a, c.b] : [c.a]).map(side => (side[index] || '').toLowerCase())
+  return terms.every(term => values.some(value => value.includes(term)))
 }
 
 function dailyPayload(selected) {

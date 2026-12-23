@@ -16,8 +16,12 @@ FIELDS = ("task", "body", "observation", "result", "next_action", "area", "autho
 def matcher(params):
     terms = params.get("q", "").lower().split()
     mode, scope = params.get("mode", -1), params.get("scope", 0)
-    dimensions = {key: params[field].strip().lower()
-                  for field, key in DIMENSIONS.items() if params.get(field)}
+    dimensions = {}
+    for field, key in DIMENSIONS.items():
+        raw = params.get(field) or ""
+        parts = [part.strip() for part in raw.lower().split(",") if part.strip()]
+        if parts:
+            dimensions[key] = parts
     if not terms and mode < 0 and not dimensions and scope != 1:
         return None
 
@@ -81,11 +85,11 @@ def calendar(db, area, day):
 
 def matching_ids(db, area, params, matches):
     # Use a literal token only as a necessary condition. Escaped JSON and
-    # matches in joined fields must still reach the exact field matcher.
+    # matches in joined fields must still reach the field matcher.
     literal = next((t for t in params.get("q", "").split() if re.fullmatch("[가-힣0-9-]+", t)), "")
     if not literal:
         # Each dimension must match. Only prefilter case-invariant fragments,
-        # retaining escaped JSON for the exact matcher below.
+        # retaining escaped JSON for the substring matcher below.
         literal = max((part for key in DIMENSIONS
                        for part in re.findall("[가-힣0-9-]+", params.get(key) or "")),
                       key=len, default="")

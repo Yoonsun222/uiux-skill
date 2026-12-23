@@ -50,7 +50,7 @@ function startHomeDaily(id) {
   if (!task || !myActiveTask(task) || !task.kpi_title) return;
   const existing = todayDraft(id, workDate);
   if (existing) return resume(existing.id);
-  const row = {...blank(-1, workDate), taskId:id, taskTitle:task.title, who:workspaceActor(), members:workspaceActor()};
+  const row = {...blank(-1, workDate), taskId:id, taskTitle:task.title, c:defaultsForTask(task), who:workspaceActor(), members:workspaceActor()};
   db.drafts.unshift(row);
   save();
   resume(row.id);

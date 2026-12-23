@@ -112,15 +112,16 @@ let searchTimer;
 let comparedRows = [];
 function searchApproved(){
   clearTimeout(searchTimer);
-  if(search.basis && search.basis!=='activity'){
+  if(['kpi','task'].includes(search.basis)){
     ++approvedRequest;
     searchTimer=setTimeout(()=>{ if(page===4) searchDefaults() },120);
     return;
   }
   ++approvedRequest;
+  $('#relatedDefaults')?.replaceChildren();
   approvedStatus = 'SQLite 기록을 불러오는 중…';
   displayApproved();
-  searchTimer = setTimeout(()=>{ if(page===4) loadApproved(); }, search.q ? 120 : 0);
+  searchTimer = setTimeout(()=>{ if(page===4) loadApproved(); }, 120);
 }
 
 async function loadApproved(number=1,task=null) {
@@ -132,6 +133,7 @@ async function loadApproved(number=1,task=null) {
     displayApproved();
     return;
   }
+  if(page===4 && task===null) searchRelatedDefaults();
   const params = task!==null ? {task} : page===1 ? {day:date} :
     {...search,page:number,selected:[...selectedRecords]};
   approvedStatus = 'SQLite 기록을 불러오는 중…';
@@ -185,9 +187,12 @@ function displayApproved() {
 }
 
 function approvedEntry(row) {
+  const equipment=['설비 분류','설비명','호기'].filter(k=>row.conditions?.[k])
+    .map(k=>k+' '+conditionDisplay(row,k)).join(' · ')
   return '<div class="box recordItem">' + B(esc(row.task), 'openApproved(' + Number(row.activity_id) + ')', 'name') +
     '<small>' + esc([row.work_date, row.kpi_no && '#' + row.kpi_no, recordSource(row)].filter(Boolean).join(' · ')) +
-    '</small><p class="note">' + esc(row.body) + '</p></div>'
+    '</small>' + (equipment ? '<div><small>'+esc(equipment)+'</small></div>' : '') +
+    '<p class="note">' + esc(row.body) + '</p></div>'
 }
 
 function recordSource(row) {

@@ -15,8 +15,8 @@ aside{padding:0 15px 18px;background:#fff;border-color:#e8eaf4}
 .nav.on{background:linear-gradient(100deg,#e9e7ff,#f0f0ff)}
 header{height:66px;padding:0 3%;border-color:#e8eaf4;background:#ffffffed;backdrop-filter:blur(14px)}
 header .flex>span svg{width:13px;color:#aab0c5}
-.search{width:min(410px,36vw);padding:9px 13px;color:#737c95;background:#f7f8fc;border-color:#e9ebf4;border-radius:11px;gap:10px}
-.search kbd{border-radius:5px;padding:1px 7px;color:#7983a2}
+
+
 .avatar.c2{background:linear-gradient(130deg,#babafe,#6859f7 78%);color:white;border:2px solid white;box-shadow:0 0 0 1px #d9d9ff;width:34px;height:34px}
 header b{font-size:13.5px}
 main{padding:28px 3% 52px;max-width:1540px}
@@ -148,7 +148,7 @@ main{padding-top:18px}.hero{margin:14px 0 17px;padding:15px 22px}
 @media(min-width:901px) and (max-width:1190px){.tasks .optional{display:none}.layout:not(.wide){grid-template-columns:minmax(0,1fr) 264px;gap:14px}.heroAction p{max-width:34%}}
 @media(max-width:900px){.layout:not(.wide){grid-template-columns:minmax(0,1fr)}.entry td{padding:4px}.entry td:first-child{text-align:left;padding:2px 4px}.entry td:first-child:before{content:'공유할 행 선택';margin-right:9px}.entry td:last-child button{margin:0}.entry td:nth-child(2) select{width:49%}.entry tr{border-color:#ebeef8}.heroAction p{max-width:45%}.heroMeta small{color:#454566}.hero h2{font-size:21px}}
 @media(max-width:650px){
-header{height:56px;gap:5px}.search{flex:none;width:36px;height:36px;overflow:hidden;color:#565b80;font-size:0;padding:9px;gap:0;margin-left:auto;margin-right:10px}
+header{height:56px;gap:5px}
 main{padding:20px 3.7% 42px}.pageTitle{gap:14px}.pageTitle h1{font-size:23px}.pageTitle small{font-size:12px}
 .hero{margin:16px 0;padding:17px;border-radius:15px}
 .heroMeta{gap:6px}.heroMeta small{font-size:11px;padding-left:6px}.hero p{font-size:13px;max-width:75%;color:#303555}.heroAction{display:flex;align-items:start;flex-direction:column-reverse;gap:11px;margin-top:7px}.heroAction p{max-width:78%;margin:0;font-size:12px}.hero button{margin:0}.hero h2{max-width:80%}

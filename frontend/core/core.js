@@ -27,7 +27,7 @@ if(!db) db = connectedWorkspace
   ? {tasks:[], logs:[], drafts:[], stars:[], saved:[], review:[], dense:false, cards:false, collapsed:false}
   : sampleWorkspace();
 if (account) db.drafts = db.drafts.filter(row => row.taskId || row.t < 0);
-let page=0,date=today,focusId=-1,tab=0,filter=0,sort=0,chosen=new Set(),pick=new Set(),timer,search={q:'',scope:0,mode:-1,start:'',end:'',unit:'',sensor:'',step:'',recipe:'',pm:'',equipment:'',layer:'',category:'',period:'',equipmentStatus:'',basis:'activity'},groups=false,rev=0
+let page=0,date=today,focusId=-1,tab=0,filter=0,sort=0,chosen=new Set(),pick=new Set(),timer,search={q:'',scope:0,mode:-1,start:'',end:'',unit:'',sensor:'',step:'',recipe:'',pm:'',equipment:'',layer:'',category:'',period:'',equipmentStatus:'',basis:'all'},groups=false,rev=0
 const T=db.tasks,L=db.logs,latest=t=>L.find(x=>x.t==t),draft=id=>db.drafts.find(o=>o.id===id),status=t=>tag(states[T[t].s],'c'+T[t].s,true),name=t=>T[t]?.n||'업무 미선택',tile=t=>`<span class="sq c${[2,0,4,3,5,1][t%6]}">${ic(symbols[t%8])}</span>`
 function msg(s){let el=$('#toast');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3000)}
 function menu(){$('aside').classList.toggle('open');$('#veil').hidden=!$('#veil').hidden}
