@@ -11,8 +11,8 @@ import threading
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from conditions import record_conditions
-from activity_log import ensure_log, record_event
+from daily.conditions import record_conditions
+from admin.activity_log import ensure_log, record_event
 
 NAME = re.compile(r"(manual|safety|scheduled)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
 STAMP = "%Y%m%d-%H%M%S-%f"
@@ -119,8 +119,8 @@ def verified(path, expected):
                   for log in (set(), {"activity_log"})]
         if prior != expected and prior in legacy:
             # Upgrade only the known previous schema, never the original snapshot.
-            from accounts import FAVORITE_SCHEMA
-            from workspace_drafts import DRAFT_SCHEMA
+            from admin.accounts import FAVORITE_SCHEMA
+            from daily.workspace_drafts import DRAFT_SCHEMA
             inspect(source, prior)
             with closing(sqlite3.connect("")) as upgraded:
                 copy_db(source, upgraded)
@@ -267,7 +267,7 @@ class BackupSchedule:
 
 
 def recover_as(snapshot, destination):
-    from accounts import Accounts
+    from admin.accounts import Accounts
     from store import connect
 
     with closing(connect(":memory:")) as template:

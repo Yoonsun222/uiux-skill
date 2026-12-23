@@ -119,7 +119,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     } else issues.push({width,view:'no directory search'});
     await page.goto(new URL('./?from=workspace',url).href);
     if(width===1366){
-      const buffer=execFileSync(python,['-c','import sys,demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
+      const buffer=execFileSync(python,['-c','import sys; from migration import demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
         {cwd:join(__dirname,'../src/dailyImporter'),windowsHide:true});
       await page.setInputFiles('input[name=daily]',{name:'sample.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
       await page.click('#submit');

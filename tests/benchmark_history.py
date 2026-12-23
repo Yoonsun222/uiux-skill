@@ -9,8 +9,8 @@ from time import perf_counter
 
 from benchmark_seed import seed
 from backups import Backups, BackupSchedule
-from database import connect
-import history_query
+from work.database import connect
+from daily import history_query
 
 
 def measure(n):

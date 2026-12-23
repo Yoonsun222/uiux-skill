@@ -107,7 +107,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   checkingBadUpload = false;
   await review.click('#err');
   const workbook = execFileSync(process.env.DFPY || 'python',
-    ['-c','import sys,demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
+    ['-c','import sys; from migration import demo; sys.stdout.buffer.write(demo.sample(combined=True)[0])'],
     {cwd:join(__dirname,'../src/dailyImporter'),windowsHide:true});
   await review.locator('input[name=daily]').setInputFiles({name:'qa.xlsx',
     mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook});

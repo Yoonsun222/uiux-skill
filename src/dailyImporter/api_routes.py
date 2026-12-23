@@ -5,8 +5,8 @@ from email.policy import default
 from urllib.parse import parse_qs
 
 import patterns
-from accounts import require
-from activity_log import activity_page
+from admin.accounts import require
+from admin.activity_log import activity_page
 from store import (
     upload, decide, preview, resplit, dump,
     workspace_history, workspace_record_versions, list_kpis, list_workspace_tasks,

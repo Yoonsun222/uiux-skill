@@ -4,7 +4,7 @@ from pathlib import Path
 from html import escape
 import re
 import json
-from extract import compare, key, title_prefix, heading, bracket, extract_book, workbook
+from migration.extract import compare, key, title_prefix, heading, bracket, extract_book, workbook
 from store import title_based_candidate
 
 LABELS = {

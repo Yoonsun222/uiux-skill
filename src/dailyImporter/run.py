@@ -4,20 +4,23 @@ import argparse, json, secrets, webbrowser, threading
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlparse
-from accounts import Accounts, require
+from admin.accounts import Accounts, require
 from backups import Backups, BackupSchedule
-from daily_records import DraftConflict
-from history_query import HistorySearch
-from incidents import Incidents
-from activity_log import record_event
+from daily.daily_records import DraftConflict
+from daily.history_query import HistorySearch
+from admin.incidents import Incidents
+from admin.activity_log import record_event
 from store import connect, dump, upload
 from api_routes import authorize, read_api, write_api
 
 
 WORKSPACE = Path(__file__).resolve().parents[2] / "ui" / "DeepFlow_v5.html"
+WEB = Path(__file__).resolve().parent / "web"
 ASSETS = {
-    "workspace/" + file.name: file
-    for file in (WORKSPACE.parent / "workspace").iterdir()
+    file.relative_to(WORKSPACE.parent).as_posix(): file
+    for folder in (WORKSPACE.parent / "workspace").iterdir()
+    if folder.is_dir() and folder.resolve() == folder
+    for file in folder.iterdir()
     if file.suffix in (".css", ".js") and file.is_file() and not file.is_symlink()
 }
 
@@ -89,12 +92,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply("{}")
             if not post and action in pages:
                 if not user or user["temporary"] or action == "account":
-                    source = Path(__file__).with_name("account.html")
+                    source = (WEB / "account.html")
                 elif action in ("workspace","demo"):
                     source = WORKSPACE
                 else:
                     require(user["role"] == "관리자")
-                    source = Path(__file__).with_name("review.html")
+                    source = (WEB / "review.html")
                 session = dict(user=user, setup=accounts.setup(), nonce=nonce)
                 if source == WORKSPACE and action == "workspace":
                     session["drafts"] = accounts.drafts(user)
@@ -107,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                     html = html.replace("<script>",script+"<script>",1)
                 return self.reply(html,"text/html")
             if not post and action == "session.js":
-                return self.reply(Path(__file__).with_name("session.js").read_text(encoding="utf8"),"text/javascript")
+                return self.reply((WEB / "session.js").read_text(encoding="utf8"),"text/javascript")
             if not user or user["temporary"]:
                 return self.reply(dump({"error":"로그인이 필요합니다."}),status=401)
             if action != "report":
@@ -157,7 +160,7 @@ if __name__ == "__main__":
     accounts = Accounts(db)
     backups = Backups(db, path)
     if args.demo:
-        from demo import varied
+        from migration.demo import varied
 
         if not db.execute("select 1 from batch").fetchone():
             upload(db, "합성 Daily.xlsx", *varied())

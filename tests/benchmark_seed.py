@@ -5,8 +5,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "dailyImporter"))
-from accounts import Accounts
-from database import connect, dump
+from admin.accounts import Accounts
+from work.database import connect, dump
 
 
 def seed(path, n, password):

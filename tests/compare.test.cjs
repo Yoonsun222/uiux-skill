@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
 
 test('Daily and imported records compare by signed ID and original condition keys', () => {
-  const code = readFileSync(join(__dirname,'../ui/workspace/records.js'),'utf8');
+  const code = readFileSync(join(__dirname,'../ui/workspace/history/records.js'),'utf8');
   const {comparisonRows} = vm.runInNewContext(code+'\n({comparisonRows})',{modes:['단일 분석']});
   const common = {task:'측정',work_date:'2026-12-22',author:'Kim'};
   const daily = {...common,activity_id:-1, origin:'Daily',mode:0,conditions:{Step:'15',Recipe:'X'},result:'A'};

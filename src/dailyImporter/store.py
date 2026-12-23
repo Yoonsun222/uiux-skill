@@ -1,11 +1,11 @@
 """Public storage interface for the server, import CLI and tests."""
 
-from database import (
+from work.database import (
     dump,
     digest,
     connect,
 )
-from management import (
+from work.management import (
     list_workspace_tasks,
     list_kpis,
     management_history,
@@ -17,13 +17,13 @@ from management import (
     add_kpi,
     TASK_STATES,
 )
-from daily_records import (
+from daily.daily_records import (
     save_workspace_records,
     workspace_record_versions,
     revise_workspace_record,
     workspace_history,
 )
-from import_review import (
+from migration.import_review import (
     upload,
     title_based_candidate,
     group,
