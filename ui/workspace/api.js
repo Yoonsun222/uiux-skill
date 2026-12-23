@@ -1,5 +1,12 @@
 // Keep SQLite HTTP contracts separate from DOM rendering.
 const workspaceApi = (() => {
+  // Read endpoints return decoded values. Mutations keep the HTTP status
+  // for callers that handle conflicts and uncertain saves explicitly.
+  async function read(request) {
+    const response = await request;
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.json();
+  }
   const get = url => fetch(url, {cache:'no-store'});
   const post = (url, value, signal) => fetch(url, {
     signal,
@@ -8,31 +15,17 @@ const workspaceApi = (() => {
   return {
     create: (isTask, data) => post(isTask ? 'kpi-tasks' : 'kpis', data),
     manage: (endpoint, data) => post(endpoint, data),
-    changes: (kind, id) => get('management-history?kind=' + kind + '&id=' + encodeURIComponent(id)),
+    changes: (kind, id) => read(get('management-history?kind=' + kind + '&id=' + encodeURIComponent(id))),
     activityLog: filters => post('activity-log',filters),
     backup: (path, data) => data ? post(path, data) : get(path),
     favorite: (id,favorite) => post('task-favorite',{id,favorite}),
     saveDraft: (id,version,row) => post('workspace-draft',{id,version,row},AbortSignal.timeout(15000)),
-    tasks: () => get('workspace-tasks'),
-    kpis: () => get('kpis'),
-    history: date => get('workspace-history' + (date ? '?date=' + encodeURIComponent(date) : '')),
-    historyPage: params => post('history-page',params),
-    versions: id => get('workspace-versions?id=' + id),
+    tasks: () => read(get('workspace-tasks')),
+    kpis: () => read(get('kpis')),
+    history: date => read(get('workspace-history' + (date ? '?date=' + encodeURIComponent(date) : ''))),
+    historyPage: params => read(post('history-page',params)),
+    versions: id => read(get('workspace-versions?id=' + id)),
     revise: (id,version,body,result,reason) => post('workspace-revise',{id,version,body,result,reason}),
     publish: records => post('workspace-records',records)
   };
 })();
-
-function dailyPayload(selected) {
-    const plans = new Map(selected.filter(row => row.rule).map(row =>
-      [taskPlanKey(row), row.rule === 1 ? row.next : '']
-    ));
-    return selected.map(row => ({
-      draft_id: row.id, draft_version: draftBase.get(row.id)?.version,
-      work_date: row.d, task: draftTaskName(row), task_id: row.taskId, body: row.what,
-      result: row.result, next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row), change_plan: Boolean(row.rule),
-      author: row.who, owners: row.members, kind: types[row.type],
-      method: row.method, memo: row.memo, url: row.url, mode: row.c?.mode,
-      conditions: row.c ? Object.fromEntries(fields.map((field, i) => [field, value(row.c, i)])) : {}
-    }));
-}

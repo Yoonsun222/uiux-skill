@@ -48,7 +48,7 @@ async function openManagedTask(task, back = '') {
   const actions = (back ? B('KPI 상세', back, 'btn') : '') +
     B('업무 변경 이력', 'openManagementHistory("task",' + task.id + ')', 'btn') +
     (task.closed_on || task.can_edit === false ? '' : B(task.status === '완료' ? '업무 재개' : '업무 정보 수정', 'editManagedTask()', 'pri'));
-  return openKpiTaskRecords(task.id, task.title, '', overview, actions);
+  return openKpiTaskRecords(task.id, task.title, overview, actions);
 }
 
 function editManagedTask() {
@@ -73,9 +73,7 @@ function saveManagedTask(event) {
     if (page === 3 || page === 5) await loadWorkspaceTasks();
     else if (page === 0) await loadHome();
     else if (page === 2) await loadKpis();
-    const response = await workspaceApi.tasks();
-    if (!response.ok) throw new Error();
-    const tasks = await response.json();
+    const tasks = await workspaceApi.tasks();
     await openManagedTask(tasks.find(task => task.id === id), managedTaskBack);
   });
 }
@@ -86,12 +84,10 @@ async function openManagementHistory(kind, id) {
     B('상세로 돌아가기', kind === 'task' ? 'openManagedTask(managedTask,managedTaskBack)' : 'openManagedKpi(managedKpiNo)', 'btn'));
   const panel = $('#managementHistory');
   try {
-    const response = await workspaceApi.changes(kind, id);
-    if (!response.ok) throw new Error();
+    const rows = await workspaceApi.changes(kind, id);
     const fields = {status:'상태',assignee:'담당자',next_plan:'다음 계획',completion:'완료 결과',
       reason:'사유',title:'제목',description:'설명',closed_on:'종료일',closure_summary:'결과 요약',
       due_on:'목표 기한',priority:'우선순위'};
-    const rows = await response.json();
     panel.innerHTML = rows.map(row => '<article class="box"><h3>' + esc(row.action) +
       '</h3><small>' + esc(row.actor + ' · ' + row.created_at + ' UTC') + '</small>' +
       Object.entries(row.detail).filter(([key,value])=>value || (kind === 'kpi' && ['assignee','due_on'].includes(key))).map(([key,value]) =>

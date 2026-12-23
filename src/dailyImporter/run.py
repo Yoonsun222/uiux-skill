@@ -1,23 +1,17 @@
 """Local single-reviewer tool, bound only to loopback."""
 
-import argparse, json, secrets, webbrowser, threading, sys
+import argparse, json, secrets, webbrowser, threading
 from pathlib import Path
-from email.parser import BytesParser
-from email.policy import default
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import urlparse, parse_qs
-import patterns
+from urllib.parse import urlparse
 from accounts import Accounts, require
 from backups import Backups, BackupSchedule
 from daily_records import DraftConflict
-from history_query import history_page
+from history_query import HistorySearch
 from incidents import Incidents
-from activity_log import activity_page, record_event
-from store import (
-    connect, upload, decide, preview, resplit, dump,
-    workspace_history, workspace_record_versions, list_kpis, list_workspace_tasks,
-    management_history,
-)
+from activity_log import record_event
+from store import connect, dump, upload
+from api_routes import authorize, read_api, write_api
 
 
 WORKSPACE = Path(__file__).resolve().parents[2] / "ui" / "DeepFlow_v5.html"
@@ -118,117 +112,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(dump({"error":"로그인이 필요합니다."}),status=401)
             if action != "report":
                 require(self.headers.get("X-DeepFlow") == nonce)
-            if action in ("upload","split","save","jobs","patterns","data","daily","report","directory",
-                          "backups","backup-preview","backup-restore","activity-log"):
-                require(user["role"] == "관리자")
+            authorize(action, user)
             if not post:
-                if action == "backups":
-                    result = backups.listing()
-                    result.update(hour=self.server.schedule.hour, error=self.server.schedule.error)
-                elif action == "directory":
-                    result = accounts.directory(user)
-                elif action == "kpis":
-                    result = list_kpis(db)
-                elif action == "management-history":
-                    query = parse_qs(path.query)
-                    accounts.visible(user, query["kind"][0], query["id"][0])
-                    result = management_history(db, query["kind"][0], query["id"][0])
-                elif action == "workspace-tasks":
-                    result = list_workspace_tasks(db)
-                elif action == "jobs":
-                    result = [
-                        dict(r)
-                        for r in db.execute(
-                            "SELECT id,filename FROM batch ORDER BY id DESC"
-                        )
-                    ]
-                elif action == "data":
-                    result = preview(db, int(parse_qs(path.query)["b"][0]))
-                elif action=="patterns":
-                    report=patterns.original(db,int(parse_qs(path.query)["b"][0]))
-                    result={"view":patterns.render(report,True),"css":patterns.CSS,
-                            "sets":[{k:s[k] for k in ("members","shape_ids")} for s in [report["total"]]+report["sheets"]]}
-                elif action=="report":
-                    report=patterns.original(db,int(parse_qs(path.query)["b"][0]))
-                    return self.reply(patterns.html(report),"text/html")
-                elif action == "workspace-versions":
-                    accounts.record(user, int(parse_qs(path.query)["id"][0]))
-                    result = workspace_record_versions(db, int(parse_qs(path.query)["id"][0]))
-                elif action == "workspace-history":
-                    result = workspace_history(db, parse_qs(path.query).get("date", [None])[0], area=user["area"])
-                elif action == "daily":
-                    result = [
-                        dict(r)
-                        for r in db.execute(
-                            "SELECT * FROM daily_people ORDER BY work_date DESC,activity_id DESC"
-                        )
-                    ]
-                else:
-                    raise ValueError("경로 확인")
-            else:
-                n = int(self.headers.get("Content-Length", "0"))
-                if n < 0 or n > 80 * 1024**2:
-                    raise ValueError("요청은 합계 80MB 미만으로 나눠 주세요.")
-                body = self.rfile.read(n)
-                if action == "activity-log":
-                    result = activity_page(db,user,json.loads(body))
-                elif action == "history-page":
-                    result = history_page(db, user["area"], json.loads(body))
-                    for field in ("rows", "selected"):
-                        if field in result:
-                            result[field] = accounts.scope(user,result[field],"workspace-history")
-                elif action == "backups":
-                    result = backups.create(actor=user["name"])
-                elif action == "backup-preview":
-                    result = backups.preview(json.loads(body)["name"])
-                elif action == "backup-restore":
-                    data = json.loads(body)
-                    if data.get("confirmation") != "복구":
-                        raise ValueError("복구 확인 문구를 입력하세요.")
-                    result = backups.restore(data["name"],actor=user["name"])
-                    accounts.sessions.clear()
-                elif action == "upload":
-                    msg = BytesParser(policy=default).parsebytes(
-                        (
-                            "Content-Type: " + self.headers["Content-Type"] + "\r\n\r\n"
-                        ).encode()
-                        + body
-                    )
-                    parts = {
-                        p.get_param("name", header="content-disposition"): p
-                        for p in msg.iter_parts()
-                    }
-                    cfg = json.loads(
-                        parts["cfg"].get_payload(decode=True).decode("utf8") or "{}"
-                    )
-                    if "year" in parts:
-                        year=parts["year"].get_payload(decode=True).strip()
-                        if year: cfg["year"]=int(year)
-                    if "fromyear" in parts:
-                        start=parts["fromyear"].get_payload(decode=True).strip()
-                        end=parts["toyear"].get_payload(decode=True).strip()
-                        if start or end:
-                            if not start or not end: raise ValueError("시작 연도와 종료 연도를 모두 입력하세요.")
-                            if cfg.get("year"): raise ValueError("단일 연도와 추정 범위 중 하나만 입력하세요.")
-                            cfg["year_range"]=[int(start),int(end)]
-                    result = upload(
-                        db,
-                        parts["daily"].get_filename(),
-                        parts["daily"].get_payload(decode=True),
-                        parts["master"].get_payload(decode=True) if "master" in parts else b"",
-                        cfg, actor=user["name"],
-                    )
-                elif action in ("kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records","task-favorite","workspace-draft"):
-                    result = accounts.write(user,action,json.loads(body))
-                elif action == "save":
-                    result = decide(db, dict(json.loads(body), reviewer=user["name"]))
-                elif action == "split":
-                    result = resplit(db, dict(json.loads(body), reviewer=user["name"]))
-                else:
-                    raise ValueError("경로 확인")
-            if not post and action in ("kpis","workspace-history","workspace-tasks"):
-                result = accounts.scope(user,result,action)
-            self.reply(dump(result))
+                result = read_api(action, path, user, db, accounts, backups, self.server.schedule)
+                return self.reply(result, "text/html" if action == "report" else "application/json")
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 <= size <= 80 * 1024**2:
+                raise ValueError("요청은 합계 80MB 미만으로 나눠 주세요.")
+            if action == "backup-restore" and self.server.schedule.running:
+                return self.reply(dump({"error": "정기 백업이 끝난 후 복구를 다시 시도하세요."}), status=409)
+            result = write_api(action, self.rfile.read(size), self.headers.get("Content-Type", ""),
+                               user, db, accounts, backups, self.server.search)
+            self.reply(result)
         except DraftConflict as e:
             self.reply(dump({"error": str(e)}), status=409)
         except ConnectionError:
@@ -268,6 +163,7 @@ if __name__ == "__main__":
             upload(db, "합성 Daily.xlsx", *varied())
     token = secrets.token_urlsafe(24)
     server = WorkspaceServer(("127.0.0.1", args.port), Handler)
+    server.search = HistorySearch(db)
     server.schedule = BackupSchedule(backups, args.backup_hour, incidents)
     host = "127.0.0.1:" + str(server.server_port)
     url = "http://" + host + "/" + token + "/"
@@ -281,5 +177,6 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        server.schedule.close()
         db.close()
         server.server_close()

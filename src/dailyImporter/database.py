@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 import hashlib, json, sqlite3
 from activity_log import ensure_log
 
@@ -8,6 +9,14 @@ def dump(x):
 
 def digest(b):
     return hashlib.sha256(b).hexdigest()
+
+
+@contextmanager
+def immediate_transaction(db):
+    """Reserve the writer before reading state used by a later update."""
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        yield
 
 
 def connect(path):
@@ -70,8 +79,7 @@ def connect(path):
                 "priority": "TEXT NOT NULL DEFAULT '보통'",
                 "closure_summary": "TEXT NOT NULL DEFAULT ''"},
     }
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         for table, additions in migrations.items():
             columns = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
             for column, definition in additions.items():

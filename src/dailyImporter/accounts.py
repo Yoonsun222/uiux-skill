@@ -5,6 +5,7 @@ import re
 import secrets
 import time
 from http.cookies import SimpleCookie
+from database import immediate_transaction
 from workspace_drafts import DRAFT_SCHEMA, list_drafts, save_draft
 from activity_log import record_event
 
@@ -113,8 +114,7 @@ class Accounts:
         area = "*" if setup else data["area"].strip()
         if role not in ROLES or not 1 <= len(area) <= 100 or (role == "관리자" and area != "*"):
             raise ValueError("업무 영역을 지정하세요. 관리자는 전체 영역(*)이 필요합니다.")
-        with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+        with immediate_transaction(self.db):
             if setup:
                 require(self.setup())
             if action in ("setup", "create"):
@@ -216,8 +216,7 @@ class Accounts:
         return list_drafts(self.db, user)
 
     def save_draft(self, user, data):
-        with self.db:
-            self.db.execute("BEGIN IMMEDIATE")
+        with immediate_transaction(self.db):
             return save_draft(self.db, user, data)
 
     def write(self, user, action, data):
@@ -225,8 +224,7 @@ class Accounts:
             task_id, favorite = data.get("id"), data.get("favorite")
             if type(task_id) is not int or type(favorite) is not bool:
                 raise ValueError("업무 번호와 즐겨찾기 상태를 확인하세요.")
-            with self.db:
-                self.db.execute("BEGIN IMMEDIATE")
+            with immediate_transaction(self.db):
                 self.visible(user, "task", task_id)
                 sql = ("INSERT INTO task_favorite(account_id,task_id) VALUES(?,?) ON CONFLICT DO NOTHING"
                        if favorite else "DELETE FROM task_favorite WHERE account_id=? AND task_id=?")

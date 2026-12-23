@@ -1,6 +1,6 @@
 """Daily workbook reader. Never executes formulas or external links."""
 
-import io, re, json, unicodedata
+import io, re, unicodedata
 from people import people, combine, PAREN, LABEL
 from calendar_hint import annotate, mismatch as weekday_mismatch
 from datetime import date, datetime

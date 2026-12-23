@@ -5,6 +5,8 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
+from threading import Event
+from history_query import HistorySearch
 
 from accounts import Accounts
 from backups import Backups, BackupSchedule, checksum, recover_as
@@ -37,6 +39,58 @@ class BackupTest(unittest.TestCase):
 
     def title(self):
         return self.db.execute("SELECT title FROM kpi").fetchone()[0]
+
+    def test_poll_keeps_serving_requests_and_only_starts_one_worker(self):
+        from backups import inspect
+        started, release = Event(), Event()
+        schedule = BackupSchedule(self.backups, 9)
+
+        def pause_verification(db, expected):
+            started.set()
+            if not release.wait(5):
+                raise RuntimeError("verification timeout")
+            return inspect(db, expected)
+
+        with patch("backups.inspect", side_effect=pause_verification):
+            schedule.poll()
+            try:
+                self.assertTrue(started.wait(5))
+                worker = schedule.worker
+                schedule.next_poll = 0
+                schedule.poll()
+                self.assertIs(schedule.worker, worker)
+                self.assertTrue(schedule.running)
+                self.assertEqual(len(workspace_history(self.db)), 1)
+                with self.db:
+                    self.db.execute("UPDATE kpi SET title='동시 변경'")
+            finally:
+                release.set()
+                schedule.close()
+        self.assertIsNone(schedule.error)
+        self.assertFalse(schedule.running)
+        self.assertEqual(self.title(), "동시 변경")
+        scheduled, = [r for r in self.backups.listing()["items"] if r["kind"] == "scheduled"]
+        self.assertEqual(self.backups.preview(scheduled["name"])["counts"]["workspace_record"], 1)
+
+    def test_failed_worker_retries_on_next_poll(self):
+        schedule = BackupSchedule(self.backups, 9)
+        with patch.object(Backups, "create", side_effect=OSError("disk full")):
+            schedule.poll()
+            schedule.close()
+        self.assertIn("disk full", schedule.error)
+        self.assertIsNone(schedule.completed)
+        schedule.next_poll = 0
+        schedule.poll()
+        schedule.close()
+        self.assertIsNone(schedule.error)
+        self.assertIsNotNone(schedule.completed)
+
+    def test_search_invalidated_by_other_connection(self):
+        search = HistorySearch(self.db)
+        self.assertEqual(search.page("*", {"q":"정정"})["total"], 1)
+        with closing(sqlite3.connect(self.path)) as other, other:
+            other.execute("UPDATE workspace_record SET payload=json_set(payload,'$.body','새내용')")
+        self.assertEqual(search.page("*", {"q":"정정"})["total"], 0)
 
     def test_daily_schedule_restart_and_catch_up(self):
         now = datetime(2026, 12, 21, 18)

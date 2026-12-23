@@ -42,9 +42,7 @@ async function loadWorkspaceTasks() {
   const filters = $('.taskFilters');
   if (filters) filters.disabled = true;
   try {
-    const response = await workspaceApi.tasks();
-    if (!response.ok) throw new Error();
-    const tasks = await response.json();
+    const tasks = await workspaceApi.tasks();
     if (panel !== $('#workspaceTasks')) return;
     workspaceTasks = tasks;
     if(!filters) return showWorkspaceTasks();

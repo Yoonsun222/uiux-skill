@@ -2,7 +2,8 @@ import json
 import unittest
 
 from demo import sample
-from history_query import history_page
+from history_query import history_page, HistorySearch
+from unittest.mock import patch
 from store import connect, upload, preview, decide, save_workspace_records
 
 
@@ -71,3 +72,32 @@ class HistoryQueryTest(unittest.TestCase):
         self.assertEqual(week["counts"],{"2027-01-03":1})
         self.assertEqual(week["latest"],"2027-01-03")
         self.assertEqual(self.query("R", start="2027-01-03",end="2027-01-03")["total"],1)
+
+    def test_cached_pages_recheck_area_selection_and_edits(self):
+        search = HistorySearch(self.db)
+        params = {"q": "샘플"}
+        first = search.page("R", params)
+        self.assertEqual(first["total"], 101)
+        with patch("history_query.matching_ids", side_effect=AssertionError("unexpected rescan")):
+            page = search.page("R", dict(params, page=2, selected=[-50, 1]))
+            self.assertEqual([row["activity_id"] for row in page["rows"]], [-1])
+            self.assertEqual([row["activity_id"] for row in page["selected"]], [-50])
+        self.assertEqual(search.page("elsewhere", params)["total"], 0)
+        with self.db:
+            self.db.execute("UPDATE workspace_record SET payload=json_set(payload,'$.body','수정') WHERE id=1")
+        self.assertEqual(search.page("R", params)["total"], 100)
+        with self.db:
+            self.db.execute("UPDATE workspace_record SET payload=json_set(payload,'$.body','수정')")
+            self.assertEqual(search.page("R", params)["total"], 0)
+            self.db.rollback()
+        self.assertEqual(search.page("R", params)["total"], 100)
+        for i in range(6):
+            search.page("R", {"q":str(i)})
+        self.assertLessEqual(len(search.entries), 4)
+
+    def test_dimension_prefilter_keeps_escaped_and_legacy_values(self):
+        with self.db:
+            self.db.execute("UPDATE workspace_record SET payload=? WHERE id=1", (
+                json.dumps({"body":"측정","conditions":{"Recipe":"공정42","Step":"19 / 21"}}),))
+        self.assertEqual(self.query(recipe="공정42",step="19,21")["total"], 1)
+        self.assertEqual(self.query(recipe="공정4")["total"], 0)

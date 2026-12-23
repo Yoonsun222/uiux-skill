@@ -1,6 +1,6 @@
 import json, re
 
-from database import digest, dump
+from database import immediate_transaction, digest, dump
 from activity_log import record_event
 from people import combine, names
 from extract import numbers, weekday_mismatch, extract_book, key, day, compare, clean, parse
@@ -132,8 +132,7 @@ def preview(db, b):
 
 
 def decide(db, v):
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         row = db.execute("SELECT * FROM fragment WHERE id=?", (v["id"],)).fetchone()
         if not row:
             raise ValueError("원문 없음")
@@ -282,8 +281,7 @@ def decide(db, v):
 def resplit(db, v):
     """Re-partition a pending cell without changing its original text."""
 
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         row = db.execute("SELECT * FROM fragment WHERE id=?", (v["id"],)).fetchone()
         if not row:
             raise ValueError("이미 분할된 셀입니다.")

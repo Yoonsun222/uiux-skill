@@ -87,12 +87,10 @@ async function loadHome() {
   if (!panel || !shortcuts) return;
   const workDate = today;
   try {
-    const responses = await Promise.all([
+    const [tasks, records] = await Promise.all([
       workspaceApi.tasks(),
       workspaceApi.history(workDate)
     ]);
-    if (responses.some(response => !response.ok)) throw new Error();
-    const [tasks, records] = await Promise.all(responses.map(response => response.json()));
     if (panel !== $('#homeWork')) return;
     workspaceTasks = tasks;
     const mine = tasks.filter(myActiveTask);

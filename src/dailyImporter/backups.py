@@ -7,9 +7,11 @@ import re
 import secrets
 import sqlite3
 import time
+import threading
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
+from conditions import record_conditions
 from activity_log import ensure_log, record_event
 
 NAME = re.compile(r"(manual|safety|scheduled)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
@@ -61,6 +63,10 @@ def check_payloads(db, tables):
                 if table in ("workspace_record", "workspace_record_history") and (
                         not isinstance(value.get("body"), str) or not isinstance(value.get("conditions", {}), dict)):
                     raise ValueError()
+                if table in ("workspace_record", "workspace_record_history") and "condition_sets" in value:
+                    if "conditions" not in value:
+                        raise ValueError()
+                    record_conditions(value)
             except (ValueError, TypeError, RecursionError) as exc:
                 raise ValueError(f"백업 데이터 형식 오류 · {table}.{column} · {key}") from exc
 
@@ -86,14 +92,16 @@ def inspect(db, expected):
     return dict(counts=counts, admins=admins)
 
 
-def copy_db(source, target):
-    deadline = time.monotonic() + 10
+def copy_db(source, target, *, incremental=False):
+    started = time.monotonic()
 
     def progress(status, remaining, total):
-        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() > deadline:
+        if incremental and remaining and time.monotonic() - started > 120:
+            raise ValueError("정기 백업 복사가 2분을 초과했습니다. 다음 주기에 다시 시도합니다.")
+        if status in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) and time.monotonic() - started > 10:
             raise ValueError("DB가 사용 중입니다. 다른 실행 창을 닫고 다시 시도하세요.")
 
-    source.backup(target, progress=progress)
+    source.backup(target, pages=256 if incremental else -1, progress=progress)
 
 
 @contextmanager
@@ -129,6 +137,7 @@ class Backups:
     def __init__(self, db, path):
         self.db = db
         path = Path(path).resolve()
+        self.path = path
         self.folder = path.with_name(path.name + ".backups")
         self.expected = schema(db)
 
@@ -147,7 +156,7 @@ class Backups:
         tmp = self.folder / (secrets.token_hex(16) + ".partial")
         try:
             with closing(sqlite3.connect(tmp)) as target:
-                copy_db(self.db, target)
+                copy_db(self.db, target, incremental=kind == "scheduled")
                 summary = inspect(target, self.expected)
             name = f"{kind}-{stamp}-{checksum(tmp)}.sqlite3"
             tmp.rename(self.folder / name)
@@ -190,37 +199,68 @@ class BackupSchedule:
         self.error = None
         self.completed = None
         self.next_poll = 0
+        self.worker = None
+
+    @property
+    def running(self):
+        return self.worker is not None and self.worker.is_alive()
+
+    def interval(self, now):
+        start = now.replace(hour=self.hour, minute=0, second=0, microsecond=0)
+        return start if now >= start else start - timedelta(days=1)
 
     def poll(self):
-        # HTTPServer runs this between requests on the SQLite connection's thread.
-        if time.monotonic() >= self.next_poll:
-            self.check(datetime.now())
-            self.next_poll = time.monotonic() + 60
+        # Only the HTTP thread starts workers. Never share its SQLite connection.
+        if time.monotonic() < self.next_poll or self.running:
+            return
+        self.next_poll = time.monotonic() + 60
+        now = datetime.now()
+        if self.completed != self.interval(now):
+            self.worker = threading.Thread(target=self._run, args=(now,), name="daily-backup")
+            self.worker.start()
 
-    def check(self, now):
-        start = now.replace(hour=self.hour, minute=0, second=0, microsecond=0)
-        if now < start:
-            start -= timedelta(days=1)
+    def close(self):
+        if self.worker is not None:
+            self.worker.join()
+
+    def _run(self, now):
+        path = self.backups.path
+        try:
+            with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db:
+                db.execute("PRAGMA foreign_keys=ON")
+                worker = Backups(db, path)
+                if worker.expected != self.backups.expected:
+                    raise ValueError("백업 대상의 DB 구조가 변경되었습니다.")
+                self.check(now, worker)
+        except Exception as exc:
+            self._failed(exc)
+
+    def _failed(self, exc):
+        self.error = (self.incidents.describe("scheduled-backup", exc)[1]["error"]
+                      if self.incidents else str(exc))
+
+    def check(self, now, backups=None):
+        backups = backups or self.backups
+        start = self.interval(now)
         if self.completed == start:
             return
         try:
-            if not self.backups.db.execute(
+            if not backups.db.execute(
                 "SELECT 1 FROM account WHERE role='관리자' AND active=1 AND temporary=0 LIMIT 1"
             ).fetchone():
                 return
-            for item in self.backups.listing()["items"]:
+            for item in backups.listing()["items"]:
                 if (item["kind"] == "scheduled"
                         and start.strftime(STAMP) <= item["stamp"] <= now.strftime(STAMP)):
                     try:
-                        self.backups.preview(item["name"])
+                        backups.preview(item["name"])
                     except (ValueError, sqlite3.DatabaseError):
                         continue
                     break
             else:
-                self.backups.create("scheduled", now, actor="시스템")
+                backups.create("scheduled", now, actor="시스템")
         except (OSError, ValueError, sqlite3.Error) as exc:
-            self.error = (self.incidents.describe("scheduled-backup", exc)[1]["error"]
-                          if self.incidents else str(exc))
+            self._failed(exc)
             return
         self.completed = start
         self.error = None

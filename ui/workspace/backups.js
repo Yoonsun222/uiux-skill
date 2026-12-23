@@ -37,11 +37,12 @@ async function backupWork(label, work){
 }
 
 async function showBackups(panel){
-  const {items,folder,hour,error} = await backupRequest('backups');
+  const {items,folder,hour,error,running} = await backupRequest('backups');
   const list = panel.querySelector('#backupList');
   const latest = items.find(item => item.kind === 'scheduled');
   list.innerHTML = '<p>매일 ' + String(hour).padStart(2,'0') + ':00 · PC 현지 시각 · 서버가 꺼져 있으면 다음 실행 때 한 번 백업합니다.</p>' +
-    (error ? '<p role="alert">정기 백업 실패 · 1분 후 재시도 · ' + esc(error) + '</p>' : '') +
+    (running ? '<p role="status">정기 백업을 확인하고 있습니다. 완료 후 목록을 새로고침하면 복구할 수 있습니다.</p>' : '') +
+    (!running && error ? '<p role="alert">정기 백업 실패 · 1분 후 재시도 · ' + esc(error) + '</p>' : '') +
     '<p class="muted">최근 정기 백업 · ' + (latest ? esc(backupTime(latest.stamp)) : '대기 중') + '</p>' +
     '<small class="note">저장 위치 · ' + esc(folder) + '</small>' +
     '<p class="muted">같은 디스크에 저장됩니다. 장애에 대비해 백업 파일을 별도 저장 장치에도 보관하세요.</p>' +

@@ -37,9 +37,7 @@ async function loadKpis() {
   if (!panel) return;
   panel.textContent = 'KPI를 불러오는 중…';
   try {
-    const response = await workspaceApi.kpis();
-    if (!response.ok) throw new Error();
-    const rows = await response.json();
+    const rows = await workspaceApi.kpis();
     rows.sort((a,b) => taskCollator.compare(a.no,b.no));
     managedKpis = rows;
     panel.innerHTML = '<h2>KPI 목록 · ' + rows.length + '건</h2>';
@@ -111,9 +109,8 @@ function saveManagedKpi(event, action) {
   });
 }
 
-async function openKpiTaskRecords(taskId, title, context = '', overview = '', actions = '') {
-  modal(esc(title), (context ? '<p class="muted">' + esc(context) + '</p>' : '') +
-    overview + '<section class="top" id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>', actions);
+async function openKpiTaskRecords(taskId, title, overview = '', actions = '') {
+  modal(esc(title), overview + '<section class="top" id="taskRecords" aria-live="polite">기록을 불러오는 중…</section>', actions);
   const panel = $('#taskRecords');
   await loadApproved(1,taskId);
   const records = approvedRows.filter(row => row.task_id === taskId);

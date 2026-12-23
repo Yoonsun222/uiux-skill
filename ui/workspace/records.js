@@ -8,6 +8,11 @@ function liveCompareButton(){
     ic('compare')+'선택 비교 <span id="compareCount">0</span></button>';
 }
 
+function comparisonSelection(){
+  const byId = new Map([...comparedRows,...approvedRows].map(row=>[row.activity_id,row]));
+  return Array.from(selectedRecords,id=>byId.get(id)).filter(Boolean);
+}
+
 function updateComparison(){
   const button = $('#compareRecords');
   if(!button) return;
@@ -18,9 +23,8 @@ function updateComparison(){
   if(!tray) return;
   tray.hidden = !selectedRecords.size || !!approvedStatus;
   if(tray.hidden) return;
-  const byId = new Map([...comparedRows,...approvedRows].map(row=>[row.activity_id,row]));
-  tray.innerHTML='<small>선택 순서</small>'+Array.from(selectedRecords,id=>{
-    const row=byId.get(id);
+  tray.innerHTML='<small>선택 순서</small>'+comparisonSelection().map(row=>{
+    const id=row.activity_id;
     const label=row.work_date+' · '+row.task+' · '+referenceLabel(row);
     return B(esc(label)+' ×','removeComparison('+Number(id)+')','tag',label+' 선택 해제');
   }).join('');
@@ -47,6 +51,14 @@ function selectableEntry(row){
     ' onchange="check(selectedRecords,'+id+',this.checked);updateComparison()">'+approvedEntry(row)+'</div>';
 }
 
+function conditionDisplay(row,key) {
+  const sets=row.condition_sets
+  if (sets?.length===2 && sets[0][key]!==sets[1][key]) {
+    return 'A · '+sets[0][key]+' / B · '+sets[1][key]
+  }
+  return Object.hasOwn(row.conditions || {},key) ? row.conditions[key] : ''
+}
+
 function comparisonRows(records){
   const rows=[];
   function add(label,read){
@@ -60,7 +72,7 @@ function comparisonRows(records){
   add('활동 유형',r=>r.kind);
   add('분석 유형',r=>modes[r.mode]);
   const keys=new Set(records.flatMap(row=>Object.keys(row.conditions || {})));
-  for(const key of keys) add(key,r=>Object.hasOwn(r.conditions || {},key) ? r.conditions[key] : '');
+  for(const key of keys) add(key,r=>conditionDisplay(r,key));
   add('분석 방법',r=>r.method);
   add('수행 내용',r=>r.body);
   add('관찰',r=>r.observation);
@@ -72,8 +84,7 @@ function comparisonRows(records){
 }
 
 function compareRecords(){
-  const byId=new Map([...comparedRows,...approvedRows].map(row=>[row.activity_id,row]));
-  const records=Array.from(selectedRecords,id=>byId.get(id)).filter(Boolean);
+  const records=comparisonSelection();
   if(records.length<2) return msg('두 건 이상 선택하세요.');
   const rows=comparisonRows(records);
   const headers=records.map(row=>'<th scope="col">'+esc(row.work_date)+'<br>'+esc(row.task)+
@@ -121,9 +132,7 @@ async function loadApproved(number=1,task=null) {
   approvedStatus = 'SQLite 기록을 불러오는 중…';
   displayApproved();
   try {
-    const response = await workspaceApi.historyPage(params);
-    const info = await response.json();
-    if (!response.ok) throw new Error();
+    const info = await workspaceApi.historyPage(params);
     if (request !== approvedRequest || currentPage!==page) return;
     historyInfo = info;
     approvedRows = info.rows;
@@ -185,7 +194,7 @@ function openApproved(id) {
   if (!row) return;
   const fields = [['업무일',row.work_date],['KPI',row.kpi_no],['수행 내용',row.body],
     ['관찰',row.observation],['결과',row.result],['다음 계획',row.next_action],
-    ['분석 조건',Object.entries(row.conditions).map(pair => pair.join(' · ')).join('\n')],
+    ['분석 조건',Object.keys(row.conditions).map(key => key+' · '+conditionDisplay(row,key)).join('\n')],
     ['원작성자',row.author],['담당자',row.owners],['검토자',row.reviewer],['활동 유형',row.kind],['방법',row.method],['메모',row.memo],['근거 자료',row.url],['출처',recordSource(row)]];
   const content = fields.filter(([,v]) => v).map(([label,v]) =>
     '<div class="box"><small>'+label+'</small><p class="note">'+esc(v)+'</p></div>').join('');
@@ -245,9 +254,7 @@ async function openRecordVersions(id) {
     B('상세로 돌아가기', 'openApproved(' + id + ')', 'btn'));
   const panel = $('#recordVersions');
   try {
-    const response = await workspaceApi.versions(-id);
-    if (!response.ok) throw new Error();
-    const versions = await response.json();
+    const versions = await workspaceApi.versions(-id);
     panel.innerHTML = versions.map(change =>
       '<section class="box"><h3>버전 ' + (change.version - 1) + ' → ' + change.version + '</h3>' +
       '<p>수정자 · ' + esc(change.editor || '미기록') + '</p><p>수정 사유 · ' + esc(change.reason) + '</p><small>수정 시각 (UTC) · ' + esc(change.changed_at) + '</small>' +

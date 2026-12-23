@@ -36,7 +36,7 @@ function explore(){
 }
 function matches(o){let s=search,c=o.c,low=v=>v.trim().toLowerCase()
 if(s.start&&o.d<s.start||s.end&&o.d>s.end||s.mode>=0&&c?.mode!=s.mode||s.scope===1&&!c)return false
-if(![s.unit,s.recipe,'',s.step,s.sensor].every((x,i)=>!x||c&&x.split(',').every(y=>[low(c.a[i]),...(c.mode?[low(c.b[i])]:[])].includes(low(y)))))return false
+if(![s.unit,s.recipe,'',s.step,s.sensor].every((x,i)=>matchesCondition(c,i,x)))return false
 let r=o.result+' '+o.memo,cond=c?conditionText(c):'',txt=s.scope===1?cond:s.scope===2?r:[name(o.t),kpis[T[o.t].k],o.what,r,o.method,o.who,cond].join(' ')
 return low(s.q).split(/\s+/).every(y=>low(txt).includes(y))}
 function results(){if(connectedWorkspace)return searchApproved();let a=L.filter(matches);$('#cnt').textContent=pick.size;$('#found').textContent='일치 활동 '+a.length+'건'

@@ -1,12 +1,14 @@
 """Scope history before counting, sorting and materializing the requested page."""
+from array import array
+from collections import OrderedDict
 import json
 import re
 from datetime import date, timedelta
 
 from daily_records import workspace_history
+from conditions import DIMENSIONS, matches_dimension
 
 PAGE_SIZE = 100
-DIMENSIONS = {"unit": "호기", "recipe": "Recipe", "step": "Step", "sensor": "Sensor"}
 FIELDS = ("task", "body", "observation", "result", "next_action", "area", "author",
           "owners", "sheet", "cell", "method", "memo", "kind", "related_kpis")
 
@@ -14,7 +16,7 @@ FIELDS = ("task", "body", "observation", "result", "next_action", "area", "autho
 def matcher(params):
     terms = params.get("q", "").lower().split()
     mode, scope = params.get("mode", -1), params.get("scope", 0)
-    dimensions = {key: {t.strip() for t in params[field].lower().split(",")}
+    dimensions = {key: params[field].strip().lower()
                   for field, key in DIMENSIONS.items() if params.get(field)}
     if not terms and mode < 0 and not dimensions and scope != 1:
         return None
@@ -24,12 +26,14 @@ def matcher(params):
             return False
         conditions = row.get("conditions", {})
         for key, required in dimensions.items():
-            values = re.split("[,/]", str(conditions.get(key, "")).lower())
-            if not required.issubset(v.strip() for v in values):
+            if not matches_dimension(row, key, required):
                 return False
         if scope == 1 and not conditions:
             return False
         if not terms:
+            return True
+        # Common hits need neither a flattened condition string nor a full record join.
+        if scope not in (1, 2) and len(terms) == 1 and terms[0] in (row.get("body") or "").lower():
             return True
         if scope == 2:
             text = (row.get("observation") or "")+" "+(row.get("result") or "")
@@ -79,6 +83,12 @@ def matching_ids(db, area, params, matches):
     # Use a literal token only as a necessary condition. Escaped JSON and
     # matches in joined fields must still reach the exact field matcher.
     literal = next((t for t in params.get("q", "").split() if re.fullmatch("[가-힣0-9-]+", t)), "")
+    if not literal:
+        # Each dimension must match. Only prefilter case-invariant fragments,
+        # retaining escaped JSON for the exact matcher below.
+        literal = max((part for key in DIMENSIONS
+                       for part in re.findall("[가-힣0-9-]+", params.get(key) or "")),
+                      key=len, default="")
     for native, identity, day, source, args in source_queries(area, params):
         if native:
             if literal:
@@ -94,7 +104,46 @@ def matching_ids(db, area, params, matches):
                     yield row["work_date"], row["activity_id"]
 
 
-def history_page(db, area, params):
+def ordered_ids(db, area, params, matches):
+    hits = sorted(matching_ids(db, area, params, matches),
+                  key=lambda x: (x[0], x[1] < 0, abs(x[1])), reverse=True)
+    return array("q", (key for _, key in hits))
+
+
+class HistorySearch:
+    """Per-server cache of signed IDs only. Always reread visible rows and selections."""
+    def __init__(self, db):
+        self.db = db
+        self.entries = OrderedDict()
+        self.version = None
+
+    def clear(self):
+        self.entries.clear()
+
+    def page(self, area, params):
+        return history_page(self.db, area, params, cache=self)
+
+    def ids(self, area, params, matches):
+        db = self.db
+        version = (db.total_changes, db.execute("PRAGMA data_version").fetchone()[0])
+        if db.in_transaction or version != self.version:
+            self.clear()
+            self.version = version
+        key = (area, json.dumps({k: v for k, v in params.items() if k not in ("page", "selected")},
+                                sort_keys=True, ensure_ascii=False))
+        if key in self.entries:
+            self.entries.move_to_end(key)
+            return self.entries[key]
+        ids = ordered_ids(db, area, params, matches)
+        # At most four 2 MB ID lists. Never retain an uncommitted result.
+        if not db.in_transaction and len(ids) <= 250000 and len(key[1]) <= 4096:
+            self.entries[key] = ids
+            if len(self.entries) > 4:
+                self.entries.popitem(last=False)
+        return ids
+
+
+def history_page(db, area, params, *, cache=None):
     if params.get("task") is not None:
         rows = workspace_history(db, task=params["task"], area=area)
         return dict(rows=rows, total=len(rows))
@@ -105,8 +154,8 @@ def history_page(db, area, params):
         raise ValueError("선택한 기록 번호를 확인하세요.")
     matches = matcher(params)
     if matches:
-        hits = sorted(matching_ids(db, area, params, matches),
-                      key=lambda x: (x[0], x[1]<0, abs(x[1])), reverse=True)
+        hits = (cache.ids(area, params, matches) if cache is not None
+                else ordered_ids(db, area, params, matches))
         total = len(hits)
     else:
         queries, args = [], []
@@ -118,7 +167,7 @@ def history_page(db, area, params):
     page = min(max(1,int(params.get("page",1))), max(1,(total+PAGE_SIZE-1)//PAGE_SIZE))
     offset = (page-1)*PAGE_SIZE
     if matches:
-        ids = [key for _,key in hits[offset:offset+PAGE_SIZE]]
+        ids = hits[offset:offset+PAGE_SIZE]
     else:
         union = " UNION ALL ".join(queries)
         sql = f"SELECT key FROM ({union}) ORDER BY stamp DESC,key<0 DESC,abs(key) DESC LIMIT ? OFFSET ?"

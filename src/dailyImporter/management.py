@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from database import dump
+from database import immediate_transaction, dump
 from activity_log import record_event
 from extract import clean, day, numbers
 
@@ -61,8 +61,7 @@ def save_task_management(db, data):
         raise ValueError("업무, 상태, 작성자를 확인하세요.")
     if len(assignee) > 80 or len(plan) > 4000 or len(summary) > 4000 or len(reason) > 1000:
         raise ValueError("입력 길이를 확인하세요.")
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         task = db.execute(
             "SELECT t.*,k.closed_on FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no WHERE t.id=?",
             (identity,),
@@ -123,8 +122,7 @@ def save_kpi_management(db, data):
     no, action, actor = (clean(data.get(field)) for field in ("no", "action", "actor"))
     if not no or not actor or action not in ("edit", "close", "reopen"):
         raise ValueError("KPI, 변경 유형, 작성자를 확인하세요.")
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         row = db.execute("SELECT * FROM kpi WHERE no=?", (no,)).fetchone()
         if not row:
             raise ValueError("KPI를 찾을 수 없어요.")

@@ -1,7 +1,8 @@
 import json
 from datetime import date
 
-from database import dump
+from database import immediate_transaction, dump
+from conditions import record_conditions
 from activity_log import record_event
 from management import management_event
 from workspace_drafts import DraftConflict, consume_draft, valid_draft_id
@@ -42,21 +43,14 @@ def save_workspace_records(db, rows, user=None):
             not record[key].strip() for key in ("task", "body")
         ):
             raise ValueError("업무와 수행 내용을 확인하세요.")
-        conditions = row.get("conditions", {})
-        if not isinstance(conditions, dict) or any(not isinstance(value, str) for value in conditions.values()):
-            raise ValueError("분석 조건을 확인하세요.")
-        record["conditions"] = conditions
-        record["mode"] = row.get("mode")
-        if record["mode"] not in (None, 0, 1, 2, 3):
-            raise ValueError("분석 유형을 확인하세요.")
+        record.update(record_conditions(row))
         task_id = row.get("task_id")
         if task_id is not None and (type(task_id) is not int or task_id < 1):
             raise ValueError("연결할 업무를 확인하세요.")
         prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True,
                          row.get("draft_version")))
     inserted = 0
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         for draft_id, work_date, record, task_id, change_plan, version in prepared:
             existing = db.execute(
                 "SELECT work_date,task_id,payload FROM workspace_record WHERE draft_id=?", (draft_id,)
@@ -117,8 +111,7 @@ def revise_workspace_record(db, data):
         raise ValueError("기록 번호와 버전을 확인하세요.")
     if not all(isinstance(value, str) for value in (body, result, reason)) or not body.strip() or not reason.strip():
         raise ValueError("수행 내용과 수정 사유를 입력하세요.")
-    with db:
-        db.execute("BEGIN IMMEDIATE")
+    with immediate_transaction(db):
         row = db.execute(
             "SELECT r.payload,t.status,k.closed_on FROM workspace_record r "
             "LEFT JOIN task t ON t.id=r.task_id LEFT JOIN kpi k ON k.no=t.kpi_no WHERE r.id=?", (record_id,)

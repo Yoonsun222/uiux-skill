@@ -215,10 +215,25 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.equal(await text(analyst).inputValue(),'전압 검증 2차');
   await text(analyst).fill('재측정');
   await rows.first().locator('textarea').nth(1).fill('안정');
+  await rows.first().getByText('상세 설정').click();
+  await click(analyst,'조건 추가');
+  await click(analyst,'Recipe 비교');
+  for (const [name,value] of Object.entries({
+    '호기 a':'E1','Recipe a':'A/B','Recipe b':'R,2','PM a':'PM1','Step a':'10, 15','Sensor a':'RF/Power'
+  })) await dialog(analyst).getByLabel(name,{exact:true}).fill(value);
+  await click(analyst,'초안에 적용');
   await rows.first().getByText('행 저장').click();
   await click(analyst,'저장 확정');
   await analyst.locator('#approvedPanel').getByText('재측정',{exact:true}).waitFor();
+  await analyst.reload();
   await nav(analyst,'분석 탐색');
+  const recipeFilter = analyst.locator('.searchPanel input[placeholder="예: A"]');
+  await recipeFilter.fill('A/B');
+  await analyst.locator('#approvedPanel').getByText('재측정',{exact:true}).waitFor();
+  await analyst.locator('#approvedPanel').getByText('전압 편차 분석',{exact:true}).first().click();
+  await dialog(analyst).getByText('A · A/B / B · R,2',{exact:false}).waitFor();
+  await close(analyst);
+  await recipeFilter.fill('');
   await analyst.fill('#query','전압 검증 2차');
   await analyst.locator('#approvedPanel').getByText('전압 검증 2차').waitFor();
   const choice = analyst.locator('.recordChoice input');
