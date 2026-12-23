@@ -1,6 +1,5 @@
 let demoTaskView = false;
 function go(p, showDemoTasks = false){
-  if(page===9 && p!==9 && location.hash==='#history') history.replaceState(null,'',location.pathname+location.search)
   if (connectedWorkspace) today = localWorkDate();
   demoTaskView = p === 3 && showDemoTasks;
   if (p === 7 && connectedWorkspace) {
@@ -13,8 +12,7 @@ const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><p
 function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
 let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
 $('aside').innerHTML=`<div class="brand" title="로고 선택" tabindex="0" role="button" onclick="go(8)" onkeydown="if(event.key===&quot;Enter&quot;)go(8)">${marks[db.mark||0]}<span>DeepFlow</span></div>`+names.map((n,i)=>(i===8?'<div class="bottom">':'')+(labels[i]?'<div class="group">'+labels[i]+'</div>':'')+B(ic(['home','cal','chart','list','search','star','edit','up','settings'][i])+'<span>'+n+'</span>'+(i===6?'<b>'+db.drafts.length+'</b>':''),'go('+i+')','nav '+(i===page?'on':''),n)).join('')+'<small style="display:block;margin:10px 12px">v6.2 · '+(connectedWorkspace?'로컬 SQLite':local?'로컬 데모':'일시 저장')+'</small></div>'
-$('.bottom').insertAdjacentHTML('beforebegin',B(ic('compare')+'<span>이력 설계 비교 · 예시</span>','go(9)','nav '+(page===9?'on':''),'이력 설계 비교'))
-$('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile small')}${I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop small')}<b>${account ? esc(account.area==='*'?'전체 영역':account.area) : '장비 A'}</b><span class="hide muted"> ${ic('right')} ${page===9?'이력 설계 비교':names[page]}</span></div>${B(ic('search')+'업무 및 분석 이력 검색<kbd>/</kbd>','go(4)','search')}<div class="flex"><span class="sq avatar c2">${esc(workspaceActor()[0])}</span><b class="hide">${esc(connectedWorkspace ? workspaceActor() : "분석자 A")}</b>${account ? '<a class="btn" href="account">계정</a>' : ''}</div>`
+$('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile small')}${I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop small')}<b>${account ? esc(account.area==='*'?'전체 영역':account.area) : '장비 A'}</b><span class="hide muted"> ${ic('right')} ${names[page]}</span></div>${B(ic('search')+'업무 및 분석 이력 검색<kbd>/</kbd>','go(4)','search')}<div class="flex"><span class="sq avatar c2">${esc(workspaceActor()[0])}</span><b class="hide">${esc(connectedWorkspace ? workspaceActor() : "분석자 A")}</b>${account ? '<a class="btn" href="account">계정</a>' : ''}</div>`
 }
 const title=(s,sub='',a=B(ic('plus')+'새 기록','add(-1,today)','pri'))=>`<div class="between pageTitle"><div><h1>${s}</h1>${sub?'<small>'+sub+'</small>':''}</div><div class="row">${a}</div></div>`
 function closeModal(){
