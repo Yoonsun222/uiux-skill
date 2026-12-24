@@ -1,4 +1,5 @@
 import json
+from backend.work.evidence import add_files, file_manifest
 from datetime import date
 
 from backend.database.connection import immediate_transaction, dump
@@ -44,15 +45,17 @@ def save_workspace_records(db, rows, user=None):
             not record[key].strip() for key in ("task", "body")
         ):
             raise ValueError("업무와 수행 내용을 확인하세요.")
+        if row.get("files"):
+            record["files"] = file_manifest(row["files"])
         record.update(record_conditions(row))
         task_id = row.get("task_id")
         if task_id is not None and (type(task_id) is not int or task_id < 1):
             raise ValueError("연결할 업무를 확인하세요.")
         prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True,
-                         row.get("draft_version")))
+                         row.get("draft_version"), row.get("files", [])))
     inserted = 0
     with immediate_transaction(db):
-        for draft_id, work_date, record, task_id, change_plan, version in prepared:
+        for draft_id, work_date, record, task_id, change_plan, version, files in prepared:
             existing = db.execute(
                 "SELECT work_date,task_id,payload FROM workspace_record WHERE draft_id=?", (draft_id,)
             ).fetchone()
@@ -65,7 +68,7 @@ def save_workspace_records(db, rows, user=None):
             record["change_plan"] = change_plan
             if task_id is not None:
                 task = db.execute(
-                    "SELECT t.*,k.closed_on FROM task t JOIN kpi k ON t.kpi_no=k.no WHERE t.id=?", (task_id,)
+                    "SELECT t.*,k.closed_on FROM task t LEFT JOIN kpi k ON t.kpi_no=k.no WHERE t.id=?", (task_id,)
                 ).fetchone()
                 if task is None:
                     raise ValueError("연결할 KPI 업무를 찾을 수 없어요.")
@@ -89,6 +92,7 @@ def save_workspace_records(db, rows, user=None):
                 "INSERT INTO workspace_record(draft_id,work_date,payload,task_id) VALUES(?,?,?,?)",
                 (draft_id, work_date, dump(record), task_id),
             )
+            add_files(db,"activity",saved.lastrowid,files,record["author"])
             record_event(db,"Daily",record["author"],"Daily 확정",
                          f"#{saved.lastrowid} {work_date} · {record['task']}")
             inserted += 1
@@ -127,7 +131,10 @@ def revise_workspace_record(db, data):
             (record_id,),
         ).fetchone()[0]
         if expected != version:
-            raise ValueError("다른 화면에서 이미 수정했어요. 기록을 새로고침한 뒤 다시 시도하세요.")
+            conflict = DraftConflict("다른 화면에서 이미 수정했어요. 최신 기록과 비교하세요.")
+            current = json.loads(row["payload"])
+            conflict.latest = dict(version=version,body=current["body"],result=current.get("result",""))
+            raise conflict
         record = json.loads(row["payload"])
         if record.get("body") == body and record.get("result") == result:
             raise ValueError("변경한 내용이 없어요.")

@@ -34,6 +34,18 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 class WorkspaceServer(HTTPServer):
     def service_actions(self):
         self.schedule.poll()
+        from datetime import datetime
+        now = datetime.now()
+        minute = now.replace(second=0, microsecond=0)
+        if getattr(self, "last_tick", None) != minute:
+            self.last_tick = minute
+            try:
+                from backend.work.team import snapshot, deliver
+                with db:
+                    snapshot(db, now)
+                    deliver(db, now)
+            except Exception as exc:
+                incidents.describe("weekly-delivery", exc)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -108,6 +120,7 @@ class Handler(BaseHTTPRequestHandler):
                 session = dict(user=user, setup=accounts.setup(), nonce=nonce)
                 if source == WORKSPACE and action == "workspace":
                     session["drafts"] = accounts.drafts(user)
+                    session["kpiDrafts"] = accounts.kpi_drafts(user)
                     session["export"] = args.allow_export and user["role"] == "관리자"
                 context = dump(session).replace("<", r"\u003c")
                 script = "<script>window.dfSession=" + context + ";</script><script src='session.js'></script>"
@@ -137,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
                                user, db, accounts, backups, self.server.search)
             self.reply(result)
         except DraftConflict as e:
-            self.reply(dump({"error": str(e)}), status=409)
+            self.reply(dump({"error": str(e), "latest": getattr(e, "latest", None)}), status=409)
         except ConnectionError:
             # The client has disconnected. Never attempt a second response.
             self.close_connection = True

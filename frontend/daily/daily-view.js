@@ -25,7 +25,7 @@ function daily() {
       day + ' 분석 활동 기록',
       readOnly
         ? '날짜를 선택해 확정된 기록을 확인하세요.'
-        : '입력 내용은 개인 임시초안으로 자동 저장되며, <strong>확정(발행)</strong>하면 같은 업무 참여자에게 공개됩니다.',
+        : '입력 내용은 개인 임시초안으로 자동 저장되며, <strong>확정(발행)</strong>하면 기록과 첨부가 해당 업무 영역의 모든 열람자에게 공개됩니다.',
       connectedWorkspace ? B('확정 기록 보기', 'jumpToSaved()', 'btn') : B('새 업무', 'editTask(-1)', 'btn'),
       'rule',
     ) +
@@ -56,6 +56,7 @@ function dailyStrip(drafts, logs) {
 
 function draftStatusPill() {
   return `<span class="statusPill"><i class="dot"></i><span id="draftSaveStatus" data-failed="${!local || draftConflict}" role="status">${esc(draftSaveLabel())}</span></span>` +
+    '<button id="mergeDraft" class="btn danger" onclick="compareDrafts()" '+(draftConflict?'':'hidden')+'>충돌 확인</button>' +
     `<button id="retryDraft" class="btn danger" onclick="save()" ${local || draftConflict ? 'hidden' : ''}>다시 시도</button>`
 }
 
@@ -113,9 +114,22 @@ function metaCount(o) {
   return '(' + metaFields.filter(([key]) => o[key]?.trim()).length + '/4 작성됨)'
 }
 
+function methodPicker(o) {
+  const methods = ['추세 분석','분포 비교','상관 분석','회귀 분석','가설 검정','원인 분석'];
+  return '<div class="row">'+methods.map(name=>B(name,'toggleMethod('+JSON.stringify(o.id)+','+JSON.stringify(name)+')',
+    (o.method||'').split(/[,，]/).some(v=>v.trim()===name)?'pri compact':'btn compact')).join('')+'</div>';
+}
+
+function toggleMethod(id,name) {
+  const methods = new Set((draft(id).method || '').split(/[,，]/).map(v=>v.trim()).filter(Boolean));
+  if (methods.has(name)) methods.delete(name);
+  else methods.add(name);
+  update(id,'method',[...methods].join(', '),true);
+}
+
 function metaInputs(o) {
   return metaFields.map(([key, label]) =>
-    `<label>${label} (선택)<input class="${key === 'url' ? 'mono' : ''}" value="${esc(o[key])}" oninput="updateMeta('${o.id}','${key}',this.value)"></label>`).join('')
+    `<label>${label} (선택)<input class="${key === 'url' ? 'mono' : ''}" value="${esc(o[key])}" oninput="updateMeta('${o.id}','${key}',this.value)"></label>`).join('') + methodPicker(o) + (connectedWorkspace ? fileField() : '')
 }
 
 function updateMeta(id, key, value) {

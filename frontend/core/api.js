@@ -18,6 +18,16 @@ const workspaceApi = (() => {
     changes: (kind, id) => read(get('management-history?kind=' + kind + '&id=' + encodeURIComponent(id))),
     activityLog: filters => post('activity-log',filters),
     backup: (path, data) => data ? post(path, data) : get(path),
+    areas: () => read(get('work-areas')),
+    checkNumber: (no,quarter) => read(get('check-number?' + new URLSearchParams({no,quarter}))),
+    myDrafts: () => read(get('my-drafts')),
+    savedRecords: () => read(get('saved-records')),
+    personal: async data => {
+      const response = await post('personal',data);
+      const item = await response.json();
+      if (!response.ok) throw Error(item.error || '저장하지 못했어요.');
+      return item;
+    },
     favorite: (id,favorite) => post('task-favorite',{id,favorite}),
     saveDraft: (id,version,row) => post('workspace-draft',{id,version,row},AbortSignal.timeout(15000)),
     people: query => read(get('people?' + new URLSearchParams(query))),

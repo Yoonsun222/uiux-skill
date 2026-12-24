@@ -7,7 +7,7 @@ function toggleKpi(index) {
 }
 let managedKpis = [];
 let managedKpiNo;
-const boardFilter = {q:'', sort:'registered', owner:'', area:'', hidden:new Set()};
+const boardFilter = {q:'', sort:'registered', owner:'', member:'', area:'', hidden:new Set()};
 let boardLimit = 40;
 const boardViews = [['merged','board','합쳐서 보기'],['lanes','lanes','KPI별로 보기'],['table','tree','KPI 계층 표']];
 
@@ -47,9 +47,10 @@ async function loadKpis() {
 }
 
 function boardGroups() {
-  const rows = managedKpis.map(kpi => ({...kpi,tasks:kpi.tasks.map(task => ({...task,area:kpi.area,kpi_title:kpi.title,closed_on:kpi.closed_on}))}));
-  const loose = workspaceTasks.filter(task => !task.kpi_title);
-  if (loose.length) rows.push({no:'',title:'일반 업무 (KPI 미연결)',area:'',tasks:[...loose],effective:{}});
+  const members = new Map(workspaceTasks.map(task=>[task.id,task.members || []]));
+  const rows = managedKpis.map(kpi => ({...kpi,tasks:kpi.tasks.map(task => ({...task,members:members.get(task.id) || [],area:kpi.area,kpi_title:kpi.title,closed_on:kpi.closed_on}))}));
+  const loose = workspaceTasks.filter(task => !task.kpi_title && inArea(task));
+  if (loose.length) rows.push({no:'',title:'일반 업무 (KPI 미연결)',area:filterArea,tasks:[...loose],effective:{}});
   return rows;
 }
 
@@ -62,10 +63,11 @@ function fillBoardFilters() {
     $(id).innerHTML = '<option value="">' + label + '</option>' + list.map(value =>
       '<option' + (value === current ? ' selected' : '') + '>' + esc(value) + '</option>').join('');
   };
-  choices('#boardOwner','담당자: 전체',boardFilter.owner,groups.flatMap(group => group.tasks.map(task => task.assignee)));
+  choices('#boardMember','참여자: 전체',boardFilter.member,workspaceTasks.filter(inArea).flatMap(t=>t.members || []));
+  choices('#boardOwner','담당자: 전체',boardFilter.owner,groups.filter(inArea).flatMap(group => group.tasks.map(task => task.assignee)));
   choices('#boardArea','업무 영역: 전체',boardFilter.area,groups.map(group => group.area));
-  $('#boardArea').hidden = $('#boardArea').options.length < 3;
-  $('#boardKpiList').innerHTML = groups.map(group => '<label class="checkLabel"><input type="checkbox" value="' + esc(group.no) + '" ' + (boardFilter.hidden.has(group.no) ? '' : 'checked') +
+  $('#boardArea').hidden = Boolean($('.areaPicker')) || $('#boardArea').options.length < 3;
+  $('#boardKpiList').innerHTML = groups.filter(inArea).map(group => '<label class="checkLabel"><input type="checkbox" value="' + esc(group.no) + '" ' + (boardFilter.hidden.has(group.no) ? '' : 'checked') +
     ' onchange="check(boardFilter.hidden,this.value,!this.checked);renderKpiRows()"><span class="mono blue">' + esc(group.no ? '#' + group.no : 'ETC') + '</span><span class="grow">' + esc(group.title) +
     '</span><span class="mono">' + group.tasks.length + '</span></label>').join('');
 }
@@ -84,15 +86,17 @@ function filteredGroups() {
     const label = [group.no && '#' + group.no,group.title,group.area,group.assignee].join(' ');
     const own = !terms.length || matches(label);
     const tasks = group.tasks.filter(task => (!boardFilter.owner || task.assignee === boardFilter.owner) &&
-      (own || matches([label,'TASK-' + task.id,task.title,task.assignee,task.next_plan,...Object.values(task.effective || {})].join(' '))));
-    return {...group,tasks:sortTasks(tasks,order),all:group.tasks,own:own && !boardFilter.owner};
+      (!boardFilter.member || task.members?.includes(boardFilter.member)) &&
+      (own || matches([label,'TASK-' + task.id,task.title,task.assignee,task.members,task.next_plan,...Object.values(task.effective || {})].join(' '))));
+    return {...group,tasks:sortTasks(tasks,order),all:group.tasks,own:own && !boardFilter.owner && !boardFilter.member};
   }).filter(group => group.own || group.tasks.length);
 }
 
 function renderKpiRows() {
   const panel = $('#kpiRegistry');
-  const total = boardGroups().length;
-  const hidden = boardFilter.hidden.size;
+  const available = boardGroups().filter(inArea);
+  const total = available.length;
+  const hidden = available.filter(k=>boardFilter.hidden.has(k.no)).length;
   $('#boardKpiLabel').textContent = 'KPI: ' + (hidden ? '선택 ' + Math.max(0,total - hidden) + ' / ' + total : '전체 (' + total + ')');
   const groups = filteredGroups();
   panel.innerHTML = '';
@@ -131,7 +135,7 @@ function taskCard(task, withKpi = false) {
 function kpiStateChip(kpi) {
   if (!kpi.no) return '';
   const {total,percent} = kpiProgress({tasks:kpi.all || kpi.tasks});
-  return kpi.closed_on ? chip('종료','green') : total && percent === 100 ? chip('종료 검토','green') : chip('운영 중','blue');
+  return kpi.closed_on ? chip('종료','green') : total && percent === 100 ? chip('종료 검토','green') : kpi.initial_status==='미착수' && kpi.tasks.every(t=>t.status==='미착수') ? chip('미착수') : chip('운영 중','blue');
 }
 
 function kpiLane(group) {
@@ -182,13 +186,15 @@ function kpiDetail() {
   if (!kpi) return title('KPI 상세') + empty('KPI를 불러오는 중이거나 찾을 수 없어요. KPI 관리에서 다시 선택하세요.');
   const manage = kpi.can_manage !== false && !readOnly;
   const editable = manage && !kpi.closed_on;
+  const baseNo = no => no.replace(/@[0-9]{4}Q[1-4]$/,'');
+  const earlier = managedKpis.filter(other=>other.no!==kpi.no && baseNo(other.no)===baseNo(kpi.no));
   const unfinished = kpi.tasks.filter(task => task.status !== '완료');
   const {total,done,percent} = kpiProgress(kpi);
   const counts = taskStatusOrder.map(status => status + ' ' + kpi.tasks.filter(task => task.status === status).length).join(' · ');
   const people = [...new Set(kpi.tasks.map(task => task.assignee).filter(Boolean))];
   const edit = label => editable ? B(ic('edit') + label,'editManagedKpi("edit")','btn compact') : '';
   return '<div class="stack slim">' + crumbs([['KPI 관리','go(2)'],[esc(kpi.area)],['#' + esc(kpi.no)]]) +
-    '<div class="pageTitle rule"><div class="grow"><div class="row">' + chip('#' + kpi.no,'line mono blue') + kpiStateChip(kpi) + (kpiDue(kpi) ? chip(kpiDue(kpi),'red') : '') + '</div><h1>' + esc(kpi.title) + '</h1></div><div class="row">' +
+    '<div class="pageTitle rule"><div class="grow"><div class="row">' + itemStar('kpi',kpi) + chip('#' + kpi.no,'line mono blue') + kpiStateChip(kpi) + (kpiDue(kpi) ? chip(kpiDue(kpi),'red') : '') + '</div><h1>' + esc(kpi.title) + '</h1></div><div class="row">' +
     deleteAction('kpi',kpi) + (canExport ? B(ic('file') + 'Excel 내보내기',"exportRecords(this,{kind:'kpi',no:managedKpiNo},'KPI_' + managedKpiNo)",'btn') : '') + B('KPI 변경 이력','openManagementHistory("kpi",managedKpiNo)','btn') +
     (readOnly || kpi.closed_on ? '' : B(ic('plus') + '하위 업무 추가','openKpiTaskForm(' + JSON.stringify(kpi.no) + ')','btn')) +
     (!manage ? '' : kpi.closed_on ? B(ic('undo') + 'KPI 재개','editManagedKpi("reopen")','pri') : B(ic('done') + 'KPI 종료','editManagedKpi("close")','btn')) + '</div></div></div>' +
@@ -199,8 +205,13 @@ function kpiDetail() {
     (kpi.tasks.map(task => '<div class="line taskLine"><span class="mono blue">TASK-' + Number(task.id) + '</span>' + B(esc(task.title),'openTaskPage(' + Number(task.id) + ')','name plain grow') +
       '<small>' + esc(task.assignee || '미지정') + '</small><small class="mono">' + esc(task.expected_end_on || '종료 미정') + '</small>' + taskStateLabel(task.status) + '</div>').join('') || '<p class="pad muted">등록된 업무가 없어요.</p>') + '</div></section>' +
     (kpi.closed_on ? '<section class="panel stack tightStack"><h2>종료 결과</h2><small>종료일 · <span class="mono">' + esc(kpi.closed_on) + '</span></small><p class="note">' + esc(kpi.closure_summary) + '</p></section>' : '') +
-    '</div><div class="stack"><section class="panel"><h2>담당자 및 일정</h2>' + factRows([['주 담당자',esc(kpi.assignee)],['업무 담당자',esc(people.join(', '))],['우선순위',esc(kpi.priority || '보통')],['목표 기한',esc(kpi.due_on),true]]) +
+    '</div><div class="stack"><section class="panel"><h2>담당자 및 일정</h2>' + factRows([['등록일',esc(kpi.registered),true],['주 담당자',esc(kpi.assignee)],['업무 담당자',esc(people.join(', '))],['우선순위',esc(kpi.priority || '보통')],['목표 기한',esc(kpi.due_on),true]]) +
     '<div class="dailyMeter bare"><small>업무 완료율</small><progress aria-label="업무 완료율" value="' + done + '" max="' + (total || 1) + '"></progress><span class="mono">' + (total ? percent + '% (' + done + '/' + total + ')' : '산정 전') + '</span></div></section>' +
+    (earlier.length ? '<section class="panel stack tightStack"><h2>동일 번호 이력 '+earlier.length+'건</h2>'+
+      earlier.map(other=>B(esc('#'+other.no+' · '+other.title),'openManagedKpi('+JSON.stringify(other.no)+')','name')).join('')+'</section>' : '')+
+    (kpi.input_path ? '<div class="panel wrapText"><small>Input Sheet 경로</small><p>'+esc(kpi.input_path)+'</p></div>' : '')+
+    '<section class="panel stack" data-trend="'+esc(kpi.no)+'"><h2>월별 업무 완료율</h2></section>' +
+    evidencePanel('kpi',kpi.no,editable,'Input Sheet · KPI 첨부 파일') +
     (!kpi.closed_on && unfinished.length ? '<section class="notice stack slim"><b class="row">' + ic('warn') + '종료 전 미완료 업무 확인</b><span>미완료 업무가 ' + unfinished.length + '건 남아 있습니다. 모두 완료해야 KPI를 종료할 수 있습니다.</span>' +
       unfinished.slice(0,10).map(task => '<span class="between"><span class="mono">TASK-' + Number(task.id) + '</span><span>' + task.status + '</span></span>').join('') + (unfinished.length > 10 ? '<span>외 ' + (unfinished.length - 10) + '건</span>' : '') + '</section>' : '') + '</div></div>';
 }
@@ -241,6 +252,7 @@ function kpi() {
       B('전체 선택','showAllKpis(true)','link') + B('모두 해제','showAllKpis(false)','link') + '</span></div><div id="boardKpiList"></div></div></details>' +
       '<select id="boardArea" aria-label="업무 영역 필터" hidden onchange="boardFilter.area=this.value;renderKpiRows()"></select>' +
       '<select id="boardOwner" aria-label="담당자 필터" onchange="boardFilter.owner=this.value;renderKpiRows()"><option value="">담당자: 전체</option></select>' +
+      '<select id="boardMember" aria-label="참여자 필터" onchange="boardFilter.member=this.value;renderKpiRows()"><option value="">참여자: 전체</option></select>' +
       '<select id="kpiTaskSort" aria-label="업무 정렬" onchange="boardFilter.sort=this.value;renderKpiRows()"><option value="registered">등록순</option>' + scheduleOptions() + '</select></div><div class="row"><div class="seg">' +
       boardViews.map(([key,icon,label]) => '<button class="' + (view === key ? 'on' : '') + '" aria-pressed="' + (view === key) + '" onclick="setBoardView(\'' + key + '\')">' + ic(icon) + label + '</button>').join('') + '</div>' +
       (readOnly ? '' : '<details class="menu right"><summary class="btn compact">' + ic('plus') + '새 KPI / 업무' + ic('down') + '</summary><div class="menuBody">' +

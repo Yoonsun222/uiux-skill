@@ -4,7 +4,7 @@ const canExport = Boolean(window.dfSession?.export);
 
 // Server filters shared by the list and the Excel file.
 function periodParams() {
-  return {start:period.start,end:period.end,...(period.who ? {[period.who]:workspaceActor()} : {})};
+  return {filterArea,start:period.start,end:period.end,...(period.who ? {[period.who]:workspaceActor()} : {})};
 }
 
 async function exportRecords(button, range, name) {
@@ -49,11 +49,14 @@ function historyPeriod() {
     '" onchange="period.' + key + '=this.value;period.page=1;loadPeriod()">').join('<span class="muted">~</span>') :
     '<span class="chip line mono">' + period.start + ' ~ ' + period.end + '</span>';
   return title('기간별 활동 이력','주간 · 월간 단위로 확정된 분석 기록을 날짜별 또는 KPI별로 묶어 확인합니다.',
-    canExport ? B(ic('file') + 'Excel 내보내기','exportPeriod(this)','btn') : '') +
+    (connectedWorkspace ? B(ic('file')+'주간보고서','weeklyReport(this)','pri') : '')+
+    (canExport ? B(ic('file') + 'Excel 내보내기','exportPeriod(this)','btn') : '')) +
     '<section class="panel between"><div class="row"><div class="seg">' + pick('week','이번 주') + pick('month','이번 달') + pick('custom','직접 지정') +
     '</div><div class="row dateRange">' + range + '</div>' + (connectedWorkspace ? '<select aria-label="기록 범위" onchange="period.who=this.value;loadPeriod(1)">' +
     [['','작성자 · 참여자 전체'],['author','내가 작성한 기록만'],['member','내가 참여한 기록만']].map(([key,label]) =>
       '<option value="' + key + '"' + (period.who === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select>' : '') + '</div><div class="seg soft">' + group('date','날짜별 보기') + group('kpi','KPI별 보기') + '</div></section>' +
+    (connectedWorkspace ? '<div class="row">'+B(ic('left')+'이전 주','shiftWeek(-7)','btn compact')+
+      B('다음 주'+ic('right'),'shiftWeek(7)','btn compact')+'<small>주간보고서는 선택한 시작일부터 7일간의 확정 기록으로 만듭니다.</small></div>' : '') +
     '<section id="periodRecords" class="stack" aria-live="polite">' + (connectedWorkspace ? '' : periodGroups(demoPeriodRows())) + '</section>';
 }
 
@@ -115,7 +118,49 @@ function periodKey(row) {
 function periodLine(row) {
   const open = row.demo ? "showLog('" + row.demo + "')" : 'openApproved(' + Number(row.activity_id) + ')';
   return '<article class="line"><div class="grow stack slim"><div class="row">' + (period.group === 'date' ? kpiChip(row) : '<time>' + row.work_date + '</time>') +
-    chip(row.kind,'blue') + '<b>' + esc(row.task) + '</b>' + (row.demo || row.origin === 'Daily' ? '' : chip('Excel 이관','line')) + '</div><p class="note clamp">' + esc(row.body) +
-    '</p><small>작성: ' + esc(row.author || '미기록') + (row.owners ? ' · 참여: ' + esc(row.owners) : '') + '</small>' + conditionFold(row) +
+    (row.demo ? '' : itemStar('activity',row)) + chip(row.kind,'blue') + '<b>' + esc(row.task) + '</b>' + (row.demo || row.origin === 'Daily' ? '' : chip('Excel 이관','line')) + '</div><p class="note clamp">' + esc(row.body) +
+    '</p><small>작성: ' + esc(row.author || '미기록') + (row.owners ? ' · 참여: ' + esc(row.owners) : '') + '</small>' + (row.files || []).map(file=>'<small>'+ic('file')+esc(file.name)+' · '+fileSize(file.size)+'</small>').join('') + conditionFold(row) +
     '</div>' + B('상세 보기 ' + ic('arrow'),open,'link') + '</article>';
+}
+
+function shiftWeek(offset) {
+  period.start = day(period.start || today,offset);
+  period.end = day(period.start,6);
+  setPeriod('custom');
+}
+
+async function weeklyReport(button, range) {
+  const params = range || periodParams();
+  if (!params.start) return msg('시작일을 선택하세요.');
+  params.end = day(params.start,6);
+  button.disabled = true;
+  try {
+    const response = await workspaceApi.manage('weekly-report',params);
+    const rows = await response.json();
+    if (!button.isConnected) return;
+    if (!response.ok) return msg(rows.error);
+    const groups = new Map();
+    for (const row of rows) {
+      const label = [row.area,row.kpi_no ? '#'+row.kpi_no : '일반 업무'].filter(Boolean).join(' · ');
+      if (!groups.has(label)) groups.set(label,new Map());
+      const tasks = groups.get(label);
+      const key = row.task_id ?? 'record'+row.activity_id;
+      if (!tasks.has(key)) tasks.set(key,[]);
+      tasks.get(key).push(row);
+    }
+    const summary = [...groups].map(([label,tasks])=>'<section class="panel stack"><h3>'+esc(label)+'</h3>'+
+      [...tasks.values()].map(items=>{
+        const latest = items[0];
+        return '<div class="stack slim"><b>'+esc(latest.task)+'</b>'+
+          [...items].reverse().map(r=>'<div class="box"><small>'+esc(r.work_date+' · '+(r.author||'작성자 미기록'))+
+            '</small><p class="note">'+esc(r.body)+'</p>'+([r.observation,r.result].filter(Boolean).map(v=>
+              '<p class="note">결과 · '+esc(v)+'</p>').join(''))+'</div>').join('')+
+          '<p class="note blue">다음 계획 · '+esc(latest.next_action||'미등록')+'</p></div>';
+      }).join('')+'</section>').join('');
+    modal('주간보고서', '<div class="stack"><b>'+esc(params.start+' ~ '+params.end)+' · 확정 '+rows.length+'건</b>'+
+      '<small>'+esc([params.filterArea || (account.area==='*'?'전체 영역':account.area),params.author?'내가 작성한 기록':params.member?'내가 참여한 기록':'전체 작성자'].join(' · '))+
+      '</small>'+(summary || empty('이번 주 확정된 활동이 없어요.'))+'</div>',
+      canExport && rows.length ? B('주간 Excel 내보내기','exportRecords(this,'+JSON.stringify({kind:'period',...params})+',"주간보고서_'+params.start+'")','btn') : '');
+  } catch { msg('보고서를 만들지 못했어요.'); }
+  finally { button.disabled=false; }
 }

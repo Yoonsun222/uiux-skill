@@ -5,7 +5,9 @@ let dailyTaskRequest = 0
 async function loadDailyTasks() {
   const request = ++dailyTaskRequest
   try {
-    const groups = await workspaceApi.kpis()
+    const [groups,tasks] = await Promise.all([workspaceApi.kpis(),workspaceApi.tasks()])
+    const general = tasks.filter(task=>!task.kpi_no)
+    if (general.length) groups.push({no:'ETC',title:'일반 업무',tasks:general})
     if (request !== dailyTaskRequest) return
     dailyTaskGroups = groups
     dailyTaskStatus = ''
@@ -93,6 +95,7 @@ function selectDailyTask(id, selection) {
   row.t = demoIndex
   const task = dailyTask(row)
   row.taskTitle = task?.title || ''
+  row.area = task?.area || dailyTaskGroups.find(g=>g.tasks.some(t=>t.id===taskId))?.area
   if (changed) {
     row.c = defaultsForTask(task)
     if (row.c) msg('업무 기본 조건을 불러왔어요. 분석 조건에서 수정할 수 있어요.')

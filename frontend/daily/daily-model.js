@@ -80,8 +80,9 @@ function dailyPayload(selected) {
     owners: row.members,
     kind: types[row.type],
     method: row.method,
-    memo: row.memo,
+    memo: [row.memo,...['가설','검증 방법','판단'].map((label,i)=>row['hypothesis'+i]?.trim() ? label+' · '+row['hypothesis'+i] : '')].filter(Boolean).join('\n'),
     url: row.url,
+    ...(row.files?.length ? {files:row.files} : {}),
     mode: row.c?.mode,
     ...(row.c ? { condition_sets: conditionSets(row.c) } : { conditions: {} }),
   }))

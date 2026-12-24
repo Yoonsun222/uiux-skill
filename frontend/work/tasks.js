@@ -28,7 +28,7 @@ function scheduleFields(task={}) {
 
 function allTasks() {
   if (!connectedWorkspace || demoTaskView) return workspace();
-  return title('전체 업무','열람할 수 있는 업무를 조건별로 찾고 상세 이력으로 이동합니다.') +
+  return title('전체 업무','열람할 수 있는 업무를 조건별로 찾고 상세 이력으로 이동합니다.',readOnly?'':B(ic('plus')+'일반 업무 등록',"openKpiTaskForm('',true)",'pri')) +
     `<section class="panel">
       <fieldset class="taskFilters" aria-label="업무 검색 및 정렬" disabled onchange="if(event.target.tagName==='SELECT') showWorkspaceTasks()">
         <label class="wide">업무 검색<input id="workspaceTaskQuery" type="search" placeholder="업무명, 영역, 담당자, KPI 번호·제목" oninput="showWorkspaceTasks()"></label>
@@ -70,10 +70,16 @@ async function loadWorkspaceTasks() {
   const filters = $('.taskFilters');
   if (filters) filters.disabled = true;
   try {
-    const tasks = await workspaceApi.tasks();
+    const [all,kpis,records] = await Promise.all([workspaceApi.tasks(),
+      filters ? [] : workspaceApi.kpis(), filters ? [] : workspaceApi.savedRecords()]);
     if (panel !== $('#workspaceTasks')) return;
+    const tasks = all.filter(inArea);
     workspaceTasks = tasks;
-    if(!filters) return showWorkspaceTasks();
+    if(!filters) {
+      managedKpis = kpis.filter(inArea);
+      approvedRows = records.filter(inArea);
+      return showWorkspaceTasks();
+    }
     taskChoices($('#taskOwner'), '모든 담당자', tasks.map(t => [t.assignee || '', t.assignee || '미지정']));
     taskChoices($('#taskKpi'), '모든 KPI', tasks.map(t => [t.kpi_no || '',
       t.kpi_no ? '#' + t.kpi_no + ' · ' + t.kpi_title : 'KPI 미연결']));
@@ -95,16 +101,7 @@ function taskStateLabel(status) {
 function showWorkspaceTasks() {
   const panel = $('#workspaceTasks');
   if (!panel) return;
-  if(page===5) {
-    const favorites=workspaceTasks.filter(task => task.favorite);
-    const term=$('#favoriteQuery').value.trim().toLowerCase();
-    const shown=favorites.filter(task=>[task.title,task.area,task.assignee,'#'+task.kpi_no,task.kpi_title].join(' ').toLowerCase().includes(term));
-    panel.innerHTML='<h2>즐겨찾는 업무 · '+favorites.length+'건</h2>' +
-      (favorites.length ? '' : empty('전체 업무에서 업무명 옆의 별표를 눌러 추가하세요.'));
-    if(shown.length) appendPages(panel,shown,favoriteList);
-    else if(favorites.length) panel.insertAdjacentHTML('beforeend',empty('검색어와 일치하는 즐겨찾기가 없어요.'));
-    return;
-  }
+  if(page===5) return showFavorites(panel);
   const term = $('#workspaceTaskQuery').value.trim().toLowerCase();
   const mine = $('#workspaceTaskScope').value === 'mine';
   const state = $('#taskState'), owner = $('#taskOwner'), kpi = $('#taskKpi').value;

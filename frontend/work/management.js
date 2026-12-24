@@ -79,7 +79,7 @@ function taskDetail() {
   return '<div class="stack slim">' + crumbs([['전체 업무','go(3)'],...(task.kpi_title ? [['#' + esc(task.kpi_no),'openManagedKpi(' + JSON.stringify(task.kpi_no) + ')']] : []),['TASK-' + task.id]]) +
     '<div class="pageTitle rule"><div class="row grow">' + chip('TASK-' + task.id,'line mono blue') + '<h1>' + esc(task.title) + '</h1>' + favoriteButton(task) + '</div><div class="row">' + deleteAction('task',task) +
     B('업무 변경 이력','openManagementHistory("task",' + task.id + ')','btn') + (!editable ? '' : done ? B(ic('undo') + '업무 재개','editManagedTask()','pri') :
-      B(ic('edit') + '업무 정보 수정','editManagedTask()','btn') + B(ic('done') + '업무 완료','editManagedTask("완료")','btn') + (task.kpi_title ? B(ic('daily') + '이 업무에 활동 추가','beginDaily(managedTask)','pri') : '')) + '</div></div></div>' +
+      B(ic('edit') + '업무 정보 수정','editManagedTask()','btn') + B(ic('done') + '업무 완료','editManagedTask("완료")','btn') + B(ic('daily') + '이 업무에 활동 추가','beginDaily(managedTask)','pri')) + '</div></div></div>' +
     '<div class="split"><div class="stack"><section class="panel accent stack tightStack"><div class="between"><small>' + (done ? '완료 결과' : '다음 계획') + '</small>' + (latest ? '<small class="blue">최근 기록: <span class="mono">' + latest.work_date + '</span></small>' : '') + '</div><p class="note">' +
     esc((done ? task.completion : task.next_plan) || '아직 등록된 내용이 없어요.') + '</p><div class="tiles">' + tile('확정 기록',taskRows ? taskRows.length + '건' : '…') +
     tile('최근 활동',latest ? (latest.kind || '유형 미기록') : '없음') + tile('최근 조건',latest && conditionLine(latest) || '없음') + '</div></section>' +
@@ -90,6 +90,9 @@ function taskDetail() {
       ['소속 KPI',task.kpi_title ? B('#' + esc(task.kpi_no) + ' · ' + esc(task.kpi_title),'openManagedKpi(' + JSON.stringify(task.kpi_no) + ')','link wrapText') : 'KPI 미연결'],['업무 영역',esc(task.area)],['주 담당자',esc(task.assignee)],
       ['업무 참여자',esc((task.members || []).join(', '))],['기록 작성자',esc(people.join(', '))],['업무 시작일',esc(task.start_on || '미정'),true],['예상 종료일',esc(task.expected_end_on || '미정'),true]]) + '</div></section>' +
     '<section class="panel flush"><div class="panelHead"><h2>기본 공정 조건</h2></div><div class="pad tightPad">' + (defaultSummary(task) || '<p class="muted">등록된 기본 조건이 없어요.</p>') + '</div></section>' +
+    (task.purpose ? '<section class="panel stack"><h2>업무 목적</h2><p class="note">'+esc(task.purpose)+'</p></section>' : '') +
+    '<section class="panel stack" data-discussion="'+task.id+'"><h2>업무 댓글</h2></section>' +
+    evidencePanel('task',task.id,editable && !done) +
     '<section class="panel flush"><div class="panelHead"><h2>근거 자료 <span class="count">' + evidence.length + '건</span></h2></div><div class="pad stack slim">' + (evidence.slice(0,10).map(row =>
       '<button class="box evidence" onclick="openApproved(' + Number(row.activity_id) + ')"><span class="mono blue">' + esc(row.url) + '</span><small>' + esc((row.author || '작성자 미기록') + ' · ' + row.work_date) + '</small></button>').join('') || '<p class="muted">기록에 연결된 자료가 없어요.</p>') + '</div></section></div></div>';
 }
@@ -128,7 +131,7 @@ function editManagedTask(target = '') {
       '<option' + (status === (target || task.status) ? ' selected' : '') + '>' + status + '</option>').join('') + '</select></label>') +
     formField('담당자','assignee',task.assignee,{max:80}) + (reopening ? '' : '</div>') +
     (reopening ? '' : formField('완료 결과 요약','completion',task.completion,{multiline:true,hint:'상태를 완료로 바꿀 때 필수입니다.'})) +
-    formField('다음 계획','next_plan',task.next_plan,{multiline:true}) + scheduleFields(task) +
+    formField('업무 목적','purpose',task.purpose,{multiline:true}) + formField('다음 계획','next_plan',task.next_plan,{multiline:true}) + scheduleFields(task) +
     (reopening ? '' : defaultForm(task.defaults,task.inherited || {})) +
     formField(reopening ? '재개 사유' : '상태 변경 사유','reason','',{max:1000,multiline:true,required:reopening,hint:reopening ? '' : '대기로 바꿀 때 필수입니다.'});
   const [form, actions] = managementForm(fields,'saveManagedTask(event)',reopening ? '업무 재개 확정' : target ? '업무 완료 확정' : '업무 정보 저장');
@@ -148,7 +151,7 @@ async function openManagementHistory(kind, id) {
   const panel = $('#managementHistory');
   try {
     const rows = await workspaceApi.changes(kind, id);
-    const fields = {status:'상태',assignee:'담당자',next_plan:'다음 계획',completion:'완료 결과',
+    const fields = {purpose:'업무 목적',previous:'이전 담당자',status:'상태',assignee:'담당자',next_plan:'다음 계획',completion:'완료 결과',
       reason:'사유',title:'제목',description:'설명',closed_on:'종료일',closure_summary:'결과 요약',
       start_on:'업무 시작일',expected_end_on:'예상 종료일',due_on:'목표 기한',priority:'우선순위',defaults:'기본 조건'};
     panel.innerHTML = rows.map(row => '<article class="box"><h3>' + esc(row.action) +

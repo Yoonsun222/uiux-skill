@@ -66,6 +66,7 @@ async function writeDrafts(){
   for(const id of new Set([...draftBase.keys(), ...uncertainIds, ...Array.from(pending.keys()).reverse()])){
     const row = pending.get(id) ?? null;
     const base = draftBase.get(id);
+    if (row && (base || !row.migratedFrom) && base?.json !== JSON.stringify(row) && !uncertainIds.has(id)) row.updated = new Date().toISOString();
     const json = JSON.stringify(row);
     if(conflictingIds.has(id)){
       draftConflict = true;
@@ -95,13 +96,15 @@ async function writeDrafts(){
   }
 }
 function draftSaveLabel() {
-  if(draftConflict) return '다른 탭에서 변경한 초안이 있어요. 이 탭의 내용을 복사한 후 새로고침하세요.';
+  if(draftConflict) return '다른 탭에서 변경한 초안이 있어요. 충돌을 확인하세요.';
   if(!local) return '자동 저장 실패 · '+(draftProblem || '연결을 확인하고 다시 시도하세요. 창을 닫기 전 내용을 복사하세요.');
   const warning = damagedDrafts ? '손상된 초안 '+damagedDrafts+'건 제외 · ' : '';
   if(savingDrafts) return warning + '저장 중…';
   return warning + (serverDrafts ? 'DB 자동 저장' : '브라우저 자동 저장') + (draftSavedAt ? ' 완료 · ' + draftSavedAt : '');
 }
 function showDraftStatus(){
+  const conflict = $('#mergeDraft');
+  if (conflict) conflict.hidden = !draftConflict;
   const retry = $('#retryDraft');
   if(retry){
     retry.hidden = local || draftConflict;

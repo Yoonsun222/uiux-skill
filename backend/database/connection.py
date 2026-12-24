@@ -19,6 +19,9 @@ def immediate_transaction(db):
         yield
 
 
+PURPOSE_SCHEMA = """CREATE TABLE IF NOT EXISTS task_purpose(
+    task_id INTEGER PRIMARY KEY REFERENCES task(id), purpose TEXT NOT NULL)"""
+
 SCHEDULE_SCHEMA = """CREATE TABLE IF NOT EXISTS task_schedule(
     task_id INTEGER PRIMARY KEY REFERENCES task(id),
     start_on TEXT NOT NULL DEFAULT '', expected_end_on TEXT NOT NULL DEFAULT '',
@@ -99,6 +102,7 @@ def connect(path):
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         db.execute(PROFILE_SCHEMA)
         db.execute(SCHEDULE_SCHEMA)
+        db.execute(PURPOSE_SCHEMA)
         ensure_log(db)
     db.execute("CREATE INDEX IF NOT EXISTS workspace_task ON workspace_record(task_id)")
     db.commit()

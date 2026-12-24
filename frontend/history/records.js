@@ -49,7 +49,7 @@ function selectableEntry(row){
   return '<article class="recordChoice"><input type="checkbox" aria-label="'+
     esc(row.work_date+' '+row.task+' 비교 선택')+'" '+(selectedRecords.has(id)?'checked':'')+
     ' onchange="check(selectedRecords,'+id+',this.checked);updateComparison()"><div class="grow">'+
-    '<div class="between"><div class="row"><time class="blue">'+row.work_date+'</time>'+kpiChip(row)+
+    '<div class="between"><div class="row">'+itemStar('activity',row)+'<time class="blue">'+row.work_date+'</time>'+kpiChip(row)+
     B(marked(row.task),'openApproved('+id+')','name')+sourceChip(row)+chip(row.kind)+'</div>'+
     (row.task_id ? B('업무 이력 열기 '+ic('arrow'),'openTaskPage('+Number(row.task_id)+')','link') : '')+'</div>'+
     '<p class="note recordBody">'+marked(row.body)+'</p>'+
@@ -176,7 +176,7 @@ async function loadApproved(number=1,task=null) {
   }
   if(page===4 && task===null) searchRelatedDefaults();
   const params = task!==null ? {task} : page===1 ? {day:date} :
-    {...search,page:number,selected:[...selectedRecords]};
+    {...search,filterArea,page:number,selected:[...selectedRecords]};
   approvedStatus = '확정 기록을 불러오는 중…';
   displayApproved();
   try {
@@ -203,6 +203,19 @@ function approvedPanel() {
   return connectedWorkspace ? '<section id="approvedPanel" class="stack" tabindex="-1" aria-label="확정된 기록"></section>' : '';
 }
 
+function searchEntries(rows) {
+  if (!search.groupTasks) return '<div class="panel flush lines">'+rows.map(selectableEntry).join('')+'</div>';
+  const grouped = new Map();
+  for (const row of rows) {
+    const key = row.task_id ?? 'unlinked-'+row.activity_id;
+    if (!grouped.has(key)) grouped.set(key,[]);
+    grouped.get(key).push(row);
+  }
+  return [...grouped.values()].map(items=>'<details open class="panel flush"><summary class="panelHead"><b>'+
+    esc(items[0].task)+'</b><small>현재 페이지 '+items.length+'건</small></summary><div class="lines">'+
+    items.map(selectableEntry).join('')+'</div></details>').join('');
+}
+
 function displayApproved() {
   if (page === 9) return showPeriod();
   const panel = $('#approvedPanel');
@@ -220,12 +233,12 @@ function displayApproved() {
     B('최근 확정 업무일 · ' + esc(latestDate), 'changeDate(historyInfo.latest)', 'link') : '';
   panel.innerHTML = '<div class="between"><h2>' + (page===4 ? '활동 일치 결과' : '확정된 기록') +
     (approvedStatus ? '' : ' <span class="count">' + historyInfo.total + '건</span>') + '</h2><div class="row">' + jump +
-    (page===4 ? '<small>확정한 Daily와 Excel 이관 기록 (개인 초안 제외)</small>' : '') +
+    (page===4 ? '<small>확정한 Daily와 Excel 이관 기록 (개인 초안 제외)</small>'+seg(['활동별','동일 업무별 묶기'],Number(!!search.groupTasks),'search.groupTasks=!!@;loadApproved()') : '') +
     B('새로고침', 'loadApproved()', 'link') + '</div></div>' +
     (page===4 ? '<div class="row" id="comparisonTray" hidden></div>' : '') +
     (approvedStatus ? empty(approvedStatus) : rows.length ? '' : empty('해당하는 확정 기록이 없어요.'));
   if(!approvedStatus && rows.length) appendPages(panel,rows,
-    visible=>page===4 ? '<div class="panel flush lines">'+visible.map(selectableEntry).join('')+'</div>' :
+    visible=>page===4 ? searchEntries(visible) :
       '<div class="stack">'+visible.map(approvedEntry).join('')+'</div>',
     historyInfo.size || 100, page===4 ? {total:historyInfo.total,page:historyInfo.page,load:loadApproved} : null);
   if(page===4) updateComparison();
@@ -235,7 +248,7 @@ function approvedEntry(row) {
   const id = Number(row.activity_id);
   const column = (label, value) => '<div><small>' + label + '</small><p class="note">' + esc(value || '—') + '</p></div>';
   const conditions = conditionLine(row);
-  return '<article class="recordCard panel flush"><div class="panelHead"><div class="row">' + chip('확정됨 · 참여자 공개','green') + kpiChip(row) +
+  return '<article class="recordCard panel flush"><div class="panelHead"><div class="row">' + itemStar('activity',row) + chip('확정됨 · 영역 공개','green') + kpiChip(row) +
     B(esc(row.task), 'openApproved(' + id + ')', 'name') + chip(row.kind,'line') + '</div><div class="row">' +
     (row.origin === 'Daily' ? row.version > 1 ? chip('v' + row.version + ' (수정됨)','line') : '' : chip('Excel 이관','line')) +
     '<time>' + row.work_date + '</time></div></div><div class="recordColumns">' +
@@ -270,7 +283,9 @@ function openApproved(id) {
   const native = row.origin === 'Daily';
   const actions = native ? B('변경 이력', 'openRecordVersions(' + id + ')', 'btn') +
     (row.can_edit ? B('수정', 'editDailyRecord(' + id + ')', 'pri') : '') : '';
-  modal(esc(row.task), '<div class="row">' + kpiChip(row) + sourceChip(row) + '</div>' + content, actions);
+  modal(esc(row.task), '<div class="row">' + kpiChip(row) + sourceChip(row) + '</div>' + content +
+    (native && row.files?.length ? evidencePanel('activity',-id,false) : ''), actions);
+  if (dlg.querySelector('[data-evidence]')) loadEvidence(dlg.querySelector('[data-evidence]'));
 }
 
 function editDailyRecord(id) {
@@ -298,15 +313,29 @@ async function saveDailyRevision(event, id, version) {
   publishing = true;
   submit.disabled = true;
   try {
-    const response = await workspaceApi.revise(-id, version, body, result, reason);
+    const form = $('#recordEdit');
+    const response = await workspaceApi.revise(-id, Number(form.dataset.version || version), body, result, reason);
     const saved = await response.json();
+    if (response.status===409 && saved.latest) {
+      const latest = saved.latest;
+      form.dataset.version = latest.version;
+      form.querySelector('.revisionDiff')?.remove();
+      form.insertAdjacentHTML('afterbegin','<div class="revisionDiff box stack"><b>다른 사용자가 저장한 최신본 v'+latest.version+
+        '</b><p class="note">'+esc(latest.body)+'</p><p class="note">'+esc(latest.result)+'</p>'+
+        '<small>아래 내 수정본에 필요한 내용을 합친 뒤 다시 저장하세요.</small>'+
+        '<label class="checkLabel"><input type="checkbox" required>최신본과 비교했습니다</label></div>');
+      submit.textContent = '병합한 수정본 저장';
+      dlg.scrollTop = 0;
+      return;
+    }
     if (!response.ok) {
       $('#err').textContent = saved.error || '수정 내용을 저장하지 못했어요.';
       return;
     }
     const row = approvedRows.find(record => record.activity_id === id);
     if (row) Object.assign(row, {body, result, version: saved.version});
-    if(page===11) loadTaskDetail();
+    if(page===5) showWorkspaceTasks();
+    else if(page===11) loadTaskDetail();
     else displayApproved();
     openApproved(id);
     if(page===4) loadApproved(historyInfo.page);

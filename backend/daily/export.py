@@ -113,7 +113,10 @@ def export(db, user, params):
             raise PermissionError()
         rows, target = kpi_rows(db, user["area"], no), f"KPI #{no} {row['title']}"
     elif params.get("kind") == "period":
-        rows, target = period_rows(db, user["area"], params), f"{params['start']} ~ {params['end']}"
+        area = params.get("filterArea") or user["area"]
+        if user["area"] not in ("*",area):
+            raise PermissionError()
+        rows, target = period_rows(db, area, params), f"{params['start']} ~ {params['end']}"
     else:
         raise ValueError("내보낼 범위를 확인하세요.")
     if not rows:

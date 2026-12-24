@@ -1,4 +1,7 @@
 import json
+from contextlib import nullcontext
+import re
+from backend.work.evidence import add_files
 from datetime import date
 
 from backend.database.connection import immediate_transaction, dump
@@ -10,6 +13,7 @@ from backend.work.profiles import decorate, profiles, profile, require_active, s
 
 
 TASK_QUERY = """SELECT t.*, k.title AS kpi_title, k.closed_on,
+    COALESCE((SELECT purpose FROM task_purpose WHERE task_id=t.id),'') AS purpose,
     COALESCE(s.start_on,'') AS start_on, COALESCE(s.expected_end_on,'') AS expected_end_on
     FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no
     LEFT JOIN task_schedule s ON s.task_id=t.id """
@@ -55,8 +59,11 @@ def list_kpis(db, *, trash=False):
     index = profiles(db)
     counts = activity_counts(db)
     kpis = {}
-    for row in db.execute("SELECT no,area,title,description,assignee,due_on,priority,closed_on,closure_summary FROM kpi ORDER BY no"):
+    for row in db.execute("SELECT no,area,title,description,assignee,due_on,priority,closed_on,closure_summary,source FROM kpi ORDER BY no"):
         item = decorate(row,index,"kpi")
+        source = json.loads(item.pop("source") or "{}")
+        if isinstance(source,dict) and source.get("source") == "KPI 관리":
+            item.update({k:source.get(k, "") for k in ("quarter","registered","input_path","initial_status")})
         if item["deleted"] == trash:
             kpis[row["no"]] = dict(item,tasks=[])
     for row in db.execute(TASK_QUERY + "WHERE t.kpi_no IS NOT NULL ORDER BY t.id"):
@@ -169,18 +176,24 @@ def save_task_management(db, data):
         else:
             action = "업무 수정"
         completion = summary if status == "완료" else ""
-        detail = {"status": status, "assignee": assignee, "next_plan": plan, "completion": completion, "reason": reason}
+        purpose = clean(data.get("purpose",task["purpose"]))
+        if len(purpose)>4000:
+            raise ValueError("업무 목적은 4,000자까지 입력하세요.")
+        if purpose != task["purpose"]:
+            db.execute("INSERT INTO task_purpose VALUES(?,?) ON CONFLICT(task_id) DO UPDATE SET purpose=excluded.purpose",
+                       (identity,purpose))
+        detail = {"purpose":purpose, "status": status, "assignee": assignee, "next_plan": plan, "completion": completion, "reason": reason}
         dates = save_schedule(db, identity, data, task)
         detail.update(dates)
         changes = save_defaults(db,"task",identity,data)
         if changes:
             detail["defaults"] = changes["기본 조건"]
-        if not dates and not changes and not reason and all(task[key] == detail[key] for key in ("status", "assignee", "next_plan", "completion")):
+        if not dates and not changes and not reason and all(task[key] == detail[key] for key in ("status", "assignee", "next_plan", "completion", "purpose")):
             return {"id": identity}
         db.execute("UPDATE task SET status=?,assignee=?,next_plan=?,completion=? WHERE id=?",
                    (status, assignee, plan, completion, identity))
         management_event(db, "task", identity, action, actor, detail)
-        labels = {"status":"상태","assignee":"담당자","next_plan":"다음 계획","completion":"완료 요약"}
+        labels = {"purpose":"업무 목적","status":"상태","assignee":"담당자","next_plan":"다음 계획","completion":"완료 요약"}
         if dates:
             labels.update(SCHEDULE_LABELS)
         record_event(db,"업무",actor,action,f"#{identity} {task['title']}",
@@ -256,30 +269,54 @@ def save_kpi_management(db, data):
     return {"no": no}
 
 
-def add_kpi_task(db, data, creator=None, actor=None, members=()):
+def add_kpi_task(db, data, creator=None, actor=None, members=(), *, in_batch=False):
     if not isinstance(data, dict):
         raise ValueError("업무 정보를 확인하세요.")
     no, title = data.get("kpi_no"), data.get("title")
-    if not isinstance(no, str) or not isinstance(title, str) or not title.strip():
+    if (no is not None and not isinstance(no, str)) or not isinstance(title, str) or not title.strip():
         raise ValueError("KPI와 업무명을 입력하세요.")
     title = title.strip()
     if len(title) > 200:
         raise ValueError("업무명은 200자까지 입력할 수 있어요.")
-    with immediate_transaction(db):
-        require_active(db,no)
-        inserted = db.execute(
-            "INSERT INTO task(area,kpi_no,title) "
-            "SELECT area,no,? FROM kpi WHERE no=? AND closed_on IS NULL "
-            "ON CONFLICT(area,kpi_no,title) DO NOTHING",
-            (title, no),
-        )
-        if inserted.rowcount != 1:
-            kpi = db.execute("SELECT closed_on FROM kpi WHERE no=?", (no,)).fetchone()
-            if kpi is None:
-                raise ValueError("연결할 KPI를 찾을 수 없어요.")
-            if kpi["closed_on"]:
-                raise ValueError("종료한 KPI를 재개한 뒤 업무를 추가하세요.")
-            raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요. 휴지통도 확인하세요.")
+    with nullcontext() if in_batch else immediate_transaction(db):
+        if no is None:
+            area = clean(data.get("area"))
+            if not area or area == "*" or len(area)>100:
+                raise ValueError("일반 업무의 영역을 입력하세요.")
+            if db.execute("SELECT 1 FROM task WHERE area=? AND kpi_no IS NULL AND title=?", (area,title)).fetchone():
+                raise ValueError("이미 같은 이름의 일반 업무가 있어요.")
+            inserted = db.execute("INSERT INTO task(area,title) VALUES(?,?)", (area,title))
+        else:
+            require_active(db,no)
+            inserted = db.execute(
+                "INSERT INTO task(area,kpi_no,title) "
+                "SELECT area,no,? FROM kpi WHERE no=? AND closed_on IS NULL "
+                "ON CONFLICT(area,kpi_no,title) DO NOTHING",
+                (title, no),
+            )
+            if inserted.rowcount != 1:
+                kpi = db.execute("SELECT closed_on FROM kpi WHERE no=?", (no,)).fetchone()
+                if kpi is None:
+                    raise ValueError("연결할 KPI를 찾을 수 없어요.")
+                if kpi["closed_on"]:
+                    raise ValueError("종료한 KPI를 재개한 뒤 업무를 추가하세요.")
+                raise ValueError("이 KPI에 이미 같은 이름의 업무가 있어요. 휴지통도 확인하세요.")
+        purpose = clean(data.get("purpose"))
+        if len(purpose)>4000:
+            raise ValueError("업무 목적은 4,000자까지 입력하세요.")
+        if purpose:
+            db.execute("INSERT INTO task_purpose VALUES(?,?)",(inserted.lastrowid,purpose))
+        add_files(db, "task", inserted.lastrowid, data.get("files", []), actor)
+        status = data.get("status", "미착수")
+        owner, plan, reason = (clean(data.get(key)) for key in ("assignee","next_plan","reason"))
+        if status not in ("미착수","진행 중","대기") or len(owner)>80 or len(plan)>4000 or len(reason)>1000:
+            raise ValueError("초기 상태, 담당자와 다음 계획을 확인하세요.")
+        if status == "대기" and not reason:
+            raise ValueError("대기 사유를 입력하세요.")
+        db.execute("UPDATE task SET status=?,assignee=?,next_plan=? WHERE id=?", (status,owner,plan,inserted.lastrowid))
+        if owner or plan or status != "미착수":
+            management_event(db, "task", inserted.lastrowid, "업무 등록", actor,
+                             dict(status=status,assignee=owner,next_plan=plan,reason=reason))
         dates = save_schedule(db, inserted.lastrowid, data)
         save_defaults(db,"task",inserted.lastrowid,data)
         if creator is not None:
@@ -291,16 +328,27 @@ def add_kpi_task(db, data, creator=None, actor=None, members=()):
     return {"id": inserted.lastrowid, "kpi_no": no, "title": title}
 
 
-def add_kpi(db, data, actor=None):
+def registration_number(raw, quarter=""):
+    ids = numbers(raw)
+    if len(ids) != 1 or len(ids[0]) > 40:
+        raise ValueError("KPI 번호를 하나만 입력하세요. 최대 40자입니다.")
+    if quarter and not re.fullmatch(r"[0-9]{4}Q[1-4]", quarter):
+        raise ValueError("등록 분기를 2026Q4 형식으로 입력하세요.")
+    return ids[0] + ("@" + quarter if quarter else "")
+
+
+def add_kpi(db, data, actor=None, *, in_batch=False):
     if not isinstance(data, dict):
         raise ValueError("KPI 정보를 확인하세요.")
     raw_no, area, title = (data.get(field) for field in ("no", "area", "title"))
     if not all(isinstance(value, str) and value.strip() for value in (raw_no, area, title)):
         raise ValueError("KPI 번호, 업무 영역, 제목을 모두 입력하세요.")
-    identifiers = numbers(raw_no)
-    if len(identifiers) != 1 or len(identifiers[0]) > 40:
-        raise ValueError("KPI 번호를 하나만 입력하세요. 최대 40자입니다.")
-    no = identifiers[0]
+    quarter = clean(data.get("quarter")).upper()
+    no = registration_number(raw_no, quarter)
+    status = data.get("initial_status","진행 중")
+    link = clean(data.get("input_path"))
+    if status not in ("미착수","진행 중") or len(link)>2000:
+        raise ValueError("초기 상태와 기준 자료 경로를 확인하세요.")
     area, title = area.strip(), title.strip()
     if len(area) > 100 or len(title) > 200:
         raise ValueError("업무 영역은 100자, 제목은 200자까지 입력할 수 있어요.")
@@ -308,15 +356,16 @@ def add_kpi(db, data, actor=None):
     if len(description) > 4000:
         raise ValueError("과제 배경은 4,000자까지 입력할 수 있어요.")
     plan = kpi_plan(data)
-    with db:
+    with nullcontext() if in_batch else db:
         inserted = db.execute(
             "INSERT INTO kpi(no,area,title,description,source,assignee,due_on,priority) "
             "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(no) DO NOTHING",
-            (no, area, title, description, dump({"source": "KPI 관리", "title": title}),
+            (no, area, title, description, dump({"source":"KPI 관리","title":title,"quarter":quarter,"initial_status":status,"input_path":link,"registered":date.today().isoformat()}),
              plan["assignee"], plan["due_on"], plan["priority"]),
         )
         if inserted.rowcount != 1:
             raise ValueError("이미 등록된 KPI 번호예요. 휴지통도 확인하세요.")
+        add_files(db, "kpi", no, data.get("files", []), actor)
         save_defaults(db,"kpi",no,data)
         record_event(db,"KPI",actor,"KPI 등록",f"#{no} {title}",after={"영역":area,"담당자":plan["assignee"]})
     return {"no": no, "area": area, "title": title}

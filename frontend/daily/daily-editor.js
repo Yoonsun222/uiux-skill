@@ -56,11 +56,14 @@ function setCondition(id, side, index, value) {
 }
 
 // A copied target starts from the last one, so only the differing cells need typing.
-function addTarget(id) {
+function addTarget(id, count = 1, source = -1) {
   const c = draft(id).c
   if (conditionTargets(c).length >= maxTargets) return msg('비교 대상은 ' + maxTargets + '개까지 추가할 수 있어요.')
-  setConditions(id, { ...c, more: [...(c.more || []), [...conditionTargets(c).at(-1)]] })
-  $('#r' + id).querySelector('.conditionTable tr:last-child input').focus({ preventScroll: true })
+  const targets = conditionTargets(c)
+  const length = Math.min(count, maxTargets - targets.length)
+  const copies = Array.from({length}, () => [...targets.at(source)])
+  setConditions(id, { ...c, more: [...(c.more || []), ...copies] })
+  $('#r' + id).querySelector('.conditionTable tbody').rows[targets.length].querySelector('input').focus({ preventScroll: true })
 }
 
 function removeTarget(id, index) {
@@ -88,18 +91,20 @@ function conditionPanel(o) {
   const shown = fields.map((name, i) => [name, i]).filter(([, i]) => wide || i < 5)
   const input = (values, side, i) =>
     `<input class="mono ${(values[i] || '') !== (c.a[i] || '') ? 'diff' : ''}" data-side="${side}" data-index="${i}" aria-label="${fields[i]} ${targetName(side).toLowerCase()}" value="${esc(values[i])}" oninput="setCondition('${id}',${side},${i},this.value)">`
-  const row = (values, side) => `<tr><th class="mono ${side ? '' : 'blue'}">${targetName(side)}${side ? '' : ' (기준)'}</th>${shown.map(([, i]) => '<td>' +
+  const copy = side => c.mode && targets.length < maxTargets
+    ? I('copy', "addTarget('" + id + "',1," + side + ')', '대상 ' + targetName(side) + ' 복제') : ''
+  const row = (values, side) => `<tr><th class="mono ${side ? '' : 'blue'}">${targetName(side)}${side ? '' : ' (기준)'}${copy(side)}</th>${shown.map(([, i]) => '<td>' +
     (!side || canCompare(c.mode, i) ? input(values, side, i) : '<span class="mono muted" data-same="' + i + '">' + esc(c.a[i] || '—') + '</span>') + '</td>').join('')}${side
     ? `<td><span class="targetState"><span data-condition-state="${side}">${compareState(c, side)}</span>${targets.length > 2 ? I('x', "removeTarget('" + id + "'," + side + ')', '대상 ' + targetName(side) + ' 삭제') : ''}</span></td>`
     : '<td class="muted">기준 대상</td>'}</tr>`
   const history = o.taskId || (!connectedWorkspace && o.t >= 0)
-  return `<details class="conditionPanel" open><summary>${ic('down')}<b>분석 조건 비교</b>${chip(c.mode ? '대상 ' + targets.length + '개' : '대상 A만', 'line blue')}<small>눌러서 접기 · 펼치기</small></summary><div class="conditionBody">
+  return `<details class="conditionPanel" ${o.type===0 ? 'open' : ''}><summary>${ic('down')}<b>분석 조건 비교</b>${chip(c.mode ? '대상 ' + targets.length + '개' : '대상 A만', 'line blue')}<small>눌러서 접기 · 펼치기</small></summary><div class="conditionBody">
     <div class="between"><div class="row">${seg(modes, c.mode, "setConditionMode('" + id + "',@)")}
       ${fields.length > 5 && !wide ? B(ic('plus') + '설비 · Layer · 기간 항목', "wideConditions.add('" + id + "');render()", 'btn compact') : ''}</div>
       <div class="row">${history ? B(ic('clock') + '이전 조건 가져오기', "previousConditions('" + id + "')", 'btn compact') : ''}
       ${o.taskId ? B(ic('undo') + '업무 기본값 다시 적용', "resetConditions('" + id + "')", 'btn compact') : ''}</div></div>
     <div class="scroll"><table class="conditionTable"><thead><tr><th>대상</th>${shown.map(([name]) => '<th>' + name + '</th>').join('')}<th>비교 상태</th></tr></thead><tbody>${targets.map(row).join('')}</tbody></table></div>
-    <div class="between"><small>이 일지에서 바꾼 조건은 업무와 다른 일지에 영향을 주지 않습니다.</small>${c.mode && targets.length < maxTargets ? B(ic('plus') + '비교 대상 추가', "addTarget('" + id + "')", 'btn compact') : ''}</div></div></details>`
+    <div class="between"><small>이 일지에서 바꾼 조건은 업무와 다른 일지에 영향을 주지 않습니다.</small>${c.mode && targets.length < maxTargets ? B('+' + Math.min(5,maxTargets-targets.length) + '개 일괄 추가', "addTarget('" + id + "',5)", 'btn compact', '마지막 대상 복제 · 최대 ' + maxTargets + '개') + B(ic('plus') + '비교 대상 추가', "addTarget('" + id + "')", 'btn compact') : ''}</div></div></details>`
 }
 
 async function previousConditions(id) {
@@ -151,14 +156,16 @@ function editorPage() {
         `<button class="${i === o.type ? 'pri' : 'btn'}" aria-pressed="${i === o.type}" onclick="update('${id}','type',${i},true)">${name}</button>`).join('')}</div></section>
       <section class="panel stack tightStack"><div class="row"><h2>분석 조건</h2>${conditionSwitch(o)}<small class="dailyConditions">${esc(o.c ? conditionText(o.c) : '꺼짐 (조건 없이 기록)')}</small></div>${conditionPanel(o)}</section>
       <section class="panel stack tightStack entry">
-        <label>분석 방법<input value="${esc(o.method)}" oninput="update('${id}','method',this.value)"></label>
+        <label>분석 방법<input value="${esc(o.method)}" oninput="update('${id}','method',this.value)"></label>${methodPicker(o)}
         ${blockBar()}${activityFields(o)}${planField(o)}
         <label>결론 및 메모<textarea rows="3" oninput="update('${id}','memo',this.value)">${esc(o.memo)}</textarea></label>
-        <label>근거 자료 경로 또는 URL<input class="mono" value="${esc(o.url)}" oninput="update('${id}','url',this.value)"></label></section>
+        <label>근거 자료 경로 또는 URL<input class="mono" value="${esc(o.url)}" oninput="update('${id}','url',this.value)"></label>
+        <details><summary>가설 · 검증 기록</summary>${['가설','검증 방법','판단'].map((label,i)=>'<label>'+label+'<textarea rows="2" data-key="hypothesis'+i+'" oninput="update(this.closest(&quot;[data-draft]&quot;).dataset.draft,this.dataset.key,this.value)">'+esc(o['hypothesis'+i])+'</textarea></label>').join('')}</details>
+        ${connectedWorkspace ? fileField() : ''}</section>
     </div><section class="panel flush" id="editorHistory" aria-live="polite"></section></div>
     <div class="editorBar"><small>현재 상태: <b>임시초안</b> (확정 전까지 동료에게 보이지 않습니다)</small><div class="row">
       ${B(ic('trash') + '초안 삭제', "discard('" + id + "')", 'btn danger')}${B('임시초안 저장', "save().then(()=>msg(local&&!draftConflict?'임시초안을 저장했어요.':draftSaveLabel()))", 'btn')}
-      ${B(ic('up') + '확정(발행) · 참여자 공개', "confirmShare('" + id + "')", 'pri')}</div></div>`
+      ${B(ic('up') + '확정(발행) · 영역 공개', "confirmShare('" + id + "')", 'pri')}</div></div>`
 }
 
 async function loadEditor() {
@@ -209,7 +216,7 @@ function showEditorHistory() {
 
 function takePreviousPlan() {
   const row = draft(editingId)
-  if (row.what.trim()) return msg('수행 내용이 비어 있을 때만 가져올 수 있어요.')
-  update(row.id, 'what', editorRecords[0].next_action, true)
+  const prefix = row.what && !row.what.endsWith('\n') ? '\n' : ''
+  update(row.id, 'what', row.what + prefix + editorRecords[0].next_action, true)
   $('#r' + row.id).querySelector('.entry textarea').focus()
 }

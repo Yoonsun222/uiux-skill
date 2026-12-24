@@ -5,7 +5,8 @@ const textBlocks = [
   ['check','체크리스트','점검 항목','□ '],
   ['info','핵심 관찰','결론 강조','▶ 핵심: '],
   ['grid','비교 표','탭으로 나눈 표','대상\t기준값\t측정값\t판정\nA\t\t\t\nB\t\t\t'],
-  ['copy','인용','동료 의견, 가이드 발췌','> ']
+  ['copy','인용','동료 의견, 가이드 발췌','> '],
+  ['file','코드 블록','스크립트 · SQL · 로그','\x60\x60\x60\n\n\x60\x60\x60']
 ]
 let blockField = null
 
@@ -31,6 +32,7 @@ function insertBlock(field, index, slash) {
   if (slash) start -= 1
   const newLine = start && field.value[start - 1] !== '\n' ? '\n' : ''
   field.setRangeText(newLine + text, start, end, 'end')
+  if (textBlocks[index][1]==='코드 블록') field.selectionEnd = field.selectionStart = field.selectionStart-4
   hideBlockMenu()
   field.focus()
   field.dispatchEvent(new Event('input', { bubbles: true }))

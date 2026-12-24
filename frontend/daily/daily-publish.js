@@ -25,13 +25,14 @@ main.addEventListener('input', (event) => {
 
 let batch = []
 function confirmShare(id) {
+  if (main.querySelector('.fileField input:disabled')) return msg('첨부 파일을 읽는 중입니다.')
   clearDailyError()
   batch = db.drafts.filter((o) => (page === 14 || o.d === date) && (id ? o.id === id : chosen.has(o.id)))
   if (!batch.length) return msg('확정할 초안을 선택해 주세요.')
   for (const row of batch) {
     const task = row.taskId ? dailyTask(row) : T[row.t]
     if (account && !task?.can_edit)
-      return dailyError(row, '[data-draft-task]', dailyTaskStatus || '참여 중인 KPI 업무를 선택하세요.')
+      return dailyError(row, '[data-draft-task]', dailyTaskStatus || '참여 중인 업무를 선택하세요.')
     if (!task) return dailyError(row, '[data-draft-task]', '업무를 선택하세요.')
     if (row.taskId && (task.closedOn || task.status === '완료'))
       return dailyError(row, '[data-draft-task]', '업무나 KPI를 재개한 뒤 저장하세요.')
@@ -47,12 +48,12 @@ function confirmShare(id) {
   modal(
     batch.length + '건을 확정(발행)할까요?',
     '<p class="notice quiet">' + ic('info') + (connectedWorkspace
-      ? '확정하면 임시초안에서 빠지고 같은 업무 참여자가 볼 수 있습니다.'
+      ? '확정하면 해당 업무 영역을 열람할 수 있는 모든 계정이 기록과 첨부 파일을 볼 수 있습니다. 편집은 쓰기 권한이 있는 업무 참여자만 가능합니다.'
       : '이 브라우저의 데모 기록에 저장합니다.') + '</p>' +
       batch
         .map(
           (o) =>
-            `<div class="box"><b>${esc(draftTaskName(o))}</b><p>${esc(o.what)}</p><p>${esc(o.c ? conditionText(o.c) : '분석 조건 없음')} · ${plan[o.rule]} ${o.rule === 1 ? esc(o.next) : ''}</p></div>`,
+            `<div class="box"><b>${esc(draftTaskName(o))}</b><p>${esc(o.what)}</p><p>${esc(o.c ? conditionText(o.c) : '분석 조건 없음')} · ${plan[o.rule]} ${o.rule === 1 ? esc(o.next) : ''}</p>${(o.files||[]).map(f=>'<small>'+esc(f.name)+' · '+fileSize(f.size)+'</small>').join(' ')}</div>`,
         )
         .join(''),
     B('돌아가기', 'dlg.close()', 'btn') +

@@ -12,7 +12,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from backend.daily.conditions import record_conditions, validate_defaults
-from backend.database.connection import PROFILE_SCHEMA, SCHEDULE_SCHEMA
+from backend.database.connection import PROFILE_SCHEMA, SCHEDULE_SCHEMA, PURPOSE_SCHEMA
 from backend.admin.activity_log import ensure_log, record_event
 
 NAME = re.compile(r"(manual|safety|scheduled)-(\d{8}-\d{6}-\d{6})-([a-f0-9]{64})\.sqlite3")
@@ -46,6 +46,7 @@ def check_payloads(db, tables):
         ("batch", "mapping", dict),
         ("batch", "warnings", list),
         ("workspace_draft", "payload", dict),
+        ("personal_item", "payload", dict),
     )
     for table, column, expected in fields:
         if table not in tables:
@@ -53,7 +54,7 @@ def check_payloads(db, tables):
         identity = "draft_id" if table == "workspace_draft" else "rowid"
         for key, raw in db.execute(f"SELECT {identity},{column} FROM {table}"):
             # Deleted drafts and older batches can have no stored JSON.
-            if raw is None and table in ("batch", "workspace_draft"):
+            if raw is None and table in ("batch", "workspace_draft", "personal_item"):
                 continue
             try:
                 value = json.loads(raw)
@@ -118,22 +119,32 @@ def verified(path, expected):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as source:
         source.execute("PRAGMA trusted_schema=OFF")
         prior = schema(source)
-        legacy = [[entry for entry in expected if entry[1] not in missing | log | profile | schedule]
+        legacy = [[entry for entry in expected if entry[1] not in missing | log | profile | schedule | personal | additions | team]
+                  for team in (set(), {"task_comment","monthly_progress","weekly_delivery","weekly_setting"})
+                  for additions in (set(), {"evidence_meta","reference_name"})
+                  for personal in (set(), {"personal_item", "evidence", "task_purpose"})
                   for missing in (set(), {"workspace_draft"}, {"workspace_draft", "task_favorite"})
                   for log in (set(), {"activity_log"})
                   for profile in (set(), {"work_profile"})
                   for schedule in (set(), {"task_schedule"})]
         if prior != expected and prior in legacy:
             # Upgrade only the known previous schema, never the original snapshot.
-            from backend.admin.accounts import FAVORITE_SCHEMA
+            from backend.admin.accounts import FAVORITE_SCHEMA, PERSONAL_SCHEMA, EVIDENCE_SCHEMA, FILE_META_SCHEMA, REFERENCE_SCHEMA
             from backend.daily.workspace_drafts import DRAFT_SCHEMA
             inspect(source, prior)
             with closing(sqlite3.connect("")) as upgraded:
                 copy_db(source, upgraded)
                 upgraded.execute(FAVORITE_SCHEMA)
+                upgraded.execute(PERSONAL_SCHEMA)
+                upgraded.execute(EVIDENCE_SCHEMA)
+                upgraded.execute(FILE_META_SCHEMA)
+                upgraded.execute(REFERENCE_SCHEMA)
+                from backend.work.team import install
+                install(upgraded)
                 upgraded.execute(DRAFT_SCHEMA)
                 upgraded.execute(PROFILE_SCHEMA)
                 upgraded.execute(SCHEDULE_SCHEMA)
+                upgraded.execute(PURPOSE_SCHEMA)
                 with upgraded:
                     ensure_log(upgraded)
                 yield upgraded, inspect(upgraded, expected)

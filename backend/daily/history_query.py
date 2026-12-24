@@ -35,7 +35,16 @@ def matcher(params):
         if mode >= 0 and mode != row.get("mode"):
             return False
         conditions = row.get("conditions", {})
+        names_by_field = params.get("_official", {})
+        extra = {}
+        if names_by_field:
+            for item in row.get("condition_sets") or [conditions]:
+                for field,values in names_by_field.items():
+                    name = values.get(str(item.get(field) or "").strip())
+                    if name:
+                        extra.setdefault(field,[]).append(name.lower())
         for key, required in dimensions.items():
+            required = [term for term in required if not any(term in official for official in extra.get(key,[]))]
             if not matches_dimension(row, key, required):
                 return False
         if scope == 1 and not conditions:
@@ -49,6 +58,8 @@ def matcher(params):
             text = (row.get("observation") or "")+" "+(row.get("result") or "")
         else:
             text = " ".join(f"{k} {v}" for k, v in conditions.items())
+            if extra:
+                text += " " + " ".join(name for values in extra.values() for name in values)
             if scope != 1:
                 text += " " + " ".join(str(row.get(k) or "") for k in FIELDS)
                 if row.get("kpi_no"):
@@ -99,25 +110,31 @@ def matching_ids(db, area, params, matches):
         literal = max((part for key in DIMENSIONS
                        for part in re.findall("[가-힣0-9-]+", params.get(key) or "")),
                       key=len, default="")
+    if params.get("_official"):
+        literal = ""
     for native, identity, day, source, args in source_queries(area, params):
         if native:
             if literal:
                 source += r" AND (instr(r.payload,?) OR instr(r.payload,'\u') OR instr(t.area,?) OR instr(t.kpi_no,?))"
                 args.extend([literal]*3)
-            rows = db.execute("SELECT r.id,r.work_date,r.payload,t.area,t.kpi_no"+source, args)
-            for key, stamp, payload, region, no in rows:
+            rows = db.execute("SELECT r.id,r.work_date,r.payload,t.area,t.kpi_no,r.task_id"+source, args)
+            for key, stamp, payload, region, no, task_id in rows:
                 if matches(dict(json.loads(payload), area=region, kpi_no=no)):
-                    yield stamp, -key
+                    yield stamp, -key, task_id
         else:
-            for row in db.execute("SELECT d.*"+source, args):
+            for row in db.execute("SELECT d.*, (SELECT task_id FROM activity WHERE id=d.activity_id) AS linked_task"+source, args):
                 if matches(dict(row, conditions=json.loads(row["conditions"]))):
-                    yield row["work_date"], row["activity_id"]
+                    yield row["work_date"], row["activity_id"], row["linked_task"]
 
 
 def ordered_ids(db, area, params, matches):
     hits = sorted(matching_ids(db, area, params, matches),
                   key=lambda x: (x[0], x[1] < 0, abs(x[1])), reverse=True)
-    return array("q", (key for _, key in hits))
+    if params.get("groupTasks"):
+        # Use the latest match to order groups before slicing the requested page.
+        order = {}
+        hits.sort(key=lambda hit: order.setdefault(hit[2] or ("unlinked", hit[1]), len(order)))
+    return array("q", (key for _, key, _ in hits))
 
 
 class HistorySearch:
@@ -163,6 +180,9 @@ def history_page(db, area, params, *, cache=None):
     if not isinstance(selected, list) or any(type(i) is not int for i in selected):
         raise ValueError("선택한 기록 번호를 확인하세요.")
     matches = matcher(params)
+    if params.get("groupTasks") and not matches:
+        def matches(row):
+            return True
     if matches:
         hits = (cache.ids(area, params, matches) if cache is not None
                 else ordered_ids(db, area, params, matches))
@@ -183,6 +203,9 @@ def history_page(db, area, params, *, cache=None):
         sql = f"SELECT key FROM ({union}) ORDER BY stamp DESC,key<0 DESC,abs(key) DESC LIMIT ? OFFSET ?"
         ids = [row[0] for row in db.execute(sql, [*args,PAGE_SIZE,offset])]
     rows = workspace_history(db, ids=ids, area=area)
+    if params.get("groupTasks"):
+        positions = {key: i for i, key in enumerate(ids)}
+        rows.sort(key=lambda row: positions[row["activity_id"]])
     chosen = []
     for i in range(0,len(selected),PAGE_SIZE):
         chosen.extend(workspace_history(db, ids=selected[i:i+PAGE_SIZE], area=area))

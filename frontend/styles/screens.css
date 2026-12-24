@@ -128,7 +128,7 @@ progress::-webkit-progress-bar{background:var(--mid)}progress::-webkit-progress-
 .recordTable p{max-width:320px}
 .conditionDefaults{min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:var(--radius);display:grid;gap:8px}
 .conditionDefaults legend{padding:0 4px;font:600 13px/18px var(--sans)}
-.firstTask{display:grid;grid-template-columns:minmax(0,1fr) 140px 140px 28px;gap:8px;align-items:center}
+.firstTask{display:grid;grid-template-columns:minmax(110px,1fr) 130px 130px minmax(75px, .6fr) 86px 28px;gap:8px;align-items:center}
 
 /* Lists and search */
 .taskFilters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:12px;align-items:end;border:0;margin:0;padding:0;min-width:0}
@@ -192,3 +192,66 @@ tr.selected td{background:var(--low)}
   .week small,.optional{display:none}.logFilters{grid-template-columns:1fr 1fr}.activityItems summary{grid-template-columns:1fr 1fr}
   .topbar .search{width:auto;flex:1}header.topbar{flex-wrap:wrap}.topbar>.grow{flex:1 1 auto}.datePicker{flex:none}
 }
+
+header.topbar select.areaPicker{width:auto;max-width:145px;font-size:12px}
+.fileField input[type=file]{max-width:100%;font-size:12px}
+[data-evidence] .link{white-space:normal;text-align:left;overflow-wrap:anywhere}
+[data-list]>.stack+.stack{margin-top:10px}
+@media(max-width:1250px){.firstTask{grid-template-columns:minmax(0,1fr) 135px 135px}.firstTask input:first-child{grid-column:auto}}
+@media(max-width:720px){.firstTask{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}header.topbar select.areaPicker{max-width:95px}}
+
+/* Workspace surfaces and status cues */
+.metric,.taskCard,.recordCard,dialog{border-radius:var(--surface-radius);box-shadow:var(--shadow)}
+.metric{--accent:#2656d8;--tint:#edf3ff;gap:4px}
+.metric:nth-child(2){--accent:#7953ce;--tint:#f2edff}
+.metric:nth-child(3){--accent:#007d72;--tint:#e2f8f2}
+.metric:nth-child(4){--accent:#af600f;--tint:#fff4df}
+.metricLabel{font-size:13px;font-weight:600}
+.metricLabel svg{width:32px;height:32px;padding:7px;border-radius:10px;background:var(--tint);color:var(--accent)}
+.metricValue strong{font-size:26px;font-weight:700;letter-spacing:-1px}
+.metric:hover,.taskCard:hover{border-color:#abbff5;box-shadow:0 4px 14px #20499612}
+.taskCard{border-radius:12px;padding:13px 14px;gap:8px}
+.taskTitle,.line .name{font-size:14px;letter-spacing:-.25px}
+.kpiCard .board,.panel.flush>.lines:last-child,.lines>.line:last-child{border-radius:0 0 15px 15px}
+.taskBadge,.chip,.tag{border-radius:6px;padding:2px 7px}
+.taskBadge.state1{background:#eaf1ff;color:#2051c7}
+.taskBadge::before{content:"";display:inline-block;width:6px;height:6px;margin:0 5px 2px 0;border-radius:50%;background:currentColor}
+progress{height:7px;border-radius:8px}
+progress::-webkit-progress-value{border-radius:8px;background:linear-gradient(90deg,#4976fc,#2f59de)}
+.homeOverview{align-items:stretch}
+#dailyRing{display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap}
+.completionRing{display:grid;place-items:center;width:88px;height:88px;border-radius:50%;background:conic-gradient(var(--primary) var(--rate),var(--mid) 0)}
+.completionRing strong{display:grid;place-items:center;width:70px;height:70px;background:white;border-radius:50%;font-size:21px;letter-spacing:-.8px}
+#teamInbox{align-content:center}
+#teamInbox .link{justify-content:flex-start;text-align:left}
+.deadlineRow{width:100%;gap:10px;text-align:left;padding:2px 0;font-weight:600}
+.deadlineRow:hover{background:var(--low)}
+.deadlineRow .chip{min-width:65px;justify-content:center}
+#homeWork .line{padding-block:15px}
+#homeWork .line .btn{color:var(--primary)}
+#homeWork .line small{line-height:19px}
+@media(max-width:1250px){#dailyRing{gap:10px}.completionRing{width:66px;height:66px}.completionRing strong{width:52px;height:52px;font-size:16px}}
+
+/* Search, history, personal views and administration */
+.searchPanel>.stack,.foldLine,.conditionPanel,.conditionDefaults,.memberPicker,.activityItems{border-radius:12px;background:var(--card)}
+.searchPanel>.stack{padding:18px;border:1px solid var(--line);box-shadow:var(--shadow)}
+.searchFilters,.taskFilters,.logFilters{row-gap:14px}
+.searchFilters label,.taskFilters label,.formGrid label{font-weight:600}
+#favoriteQuery,.draftSearch input[type=search]{background-color:var(--card);min-height:38px}
+.favoriteToggle[aria-pressed=true]{color:#ad6400;background:#fff5db}
+.favoriteToggle[aria-pressed=true] svg{fill:#f8bd35}
+.foldLine>summary{border-radius:11px;padding:10px 12px}
+.foldLine[open]>summary{border-radius:11px 11px 0 0}
+.recordChoice:hover,.activityItems details[open]{background:#f7faff}
+.week{padding:4px;gap:3px;border-radius:12px}
+.week button{border:0;border-radius:8px}
+.week .on{background:#eaf1ff;box-shadow:none;font-weight:700}
+.tiles .tile{border:0;border-radius:10px;padding:12px}
+.hero{border-radius:var(--surface-radius);border-left:1px solid var(--line);box-shadow:var(--shadow)}
+dialog{border-color:var(--line);box-shadow:0 22px 76px #11244c30}
+dialog::backdrop{background:#11234266;backdrop-filter:blur(3px)}
+.dialogHead{background:var(--card);padding:16px 20px}
+dialog>section{padding:20px}
+dialog>footer{background:var(--low)}
+body[data-page="8"] .panelHead h2::before{content:"";display:inline-block;width:4px;height:14px;border-radius:4px;background:var(--primary);margin-right:8px;vertical-align:-1px}
+@media(max-width:760px){.searchFilters,.taskFilters,.logFilters{grid-template-columns:repeat(2,minmax(0,1fr))}.searchPanel>.stack{padding:12px}}

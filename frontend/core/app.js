@@ -4,6 +4,12 @@ function render() {
   document.body.dataset.page = page;
   nav();
   main.innerHTML = pages[page]();
+  for (const panel of main.querySelectorAll('[data-discussion]')) loadDiscussion(panel);
+  for (const panel of main.querySelectorAll('[data-trend]')) loadTrend(panel);
+  for (const panel of main.querySelectorAll('[data-evidence]')) loadEvidence(panel);
+  for (const field of main.querySelectorAll('[data-draft] .fileField')) {
+    drawFiles(field,draft(field.closest('[data-draft]').dataset.draft).files || []);
+  }
   if (page === 4) results();
   if (page === 5 && connectedWorkspace) loadWorkspaceTasks();
   if (page === 8 && account?.role === '관리자') loadBackups();

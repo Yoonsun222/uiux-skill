@@ -12,7 +12,7 @@
 <h3>여러 해가 섞인 파일 · 연도 후보 탐색</h3><div class="cols"><label>시작 연도<input name="fromyear" type="number" min="1900" placeholder="기본 2000"></label><label>종료 연도<input name="toyear" type="number" placeholder="기본 올해"></label></div><small>12월과 1월의 순서 및 요일을 대조합니다. 연도를 모르면 두 칸 모두 비워 두세요.</small><label>한 해만 있는 파일 · 연도 직접 지정<input name="year" type="number" min="1900" max="9999" placeholder="예: 2026 · 여러 해가 섞여 있으면 비워 두세요"></label>
 <details><summary>열 지정 및 연도 설정</summary><p>기본은 자동 감지예요. 표가 다르면 README의 양식을 참고해 아래에 JSON을 입력하세요.</p><textarea name="cfg" rows="3" placeholder='{"sheets":{"장비A":{"day":"A","text":"B","no":"C","first":6}}}'></textarea></details>
 <div class="row"><button class="pri" id="submit">후보 추출</button><small>원본 사본과 대기 후보는 로컬 DB에 저장됩니다. 업무 이력은 승인 후 반영됩니다.</small></div></form></section>
-<section id="report" class="panel" hidden></section><div id="work" class="stack tightStack" hidden><section class="panel"><div class="row"><select id="jobs" onchange="refresh()"></select><strong id="counts" class="grow"></strong><select id="filter" onchange="showList(true)"><option>대기</option><option>전체</option><option>확인 필요</option><option>보류</option><option>신규</option><option>정정</option><option>제외</option></select></div><div id="limit"></div><div id="notice"></div></section>
+<section id="report" class="panel" hidden></section><div id="work" class="stack tightStack" hidden><section class="panel"><div class="row"><select id="jobs" onchange="refresh()"></select><strong id="counts" class="grow"></strong><select id="filter" onchange="showList(true)"><option>대기</option><option>전체</option><option>확인 필요</option><option>보류</option><option>신규</option><option>정정</option><option>제외</option></select><select aria-label="보류 사유" id="holdFilter" hidden onchange="showList(true)"></select></div><div class="row" id="bulkActions" hidden><b id="pendingCount"></b><button class="pri" id="approveQueue" onclick="approveQueue()">검토 완료 일괄 반영</button><button class="btn" onclick="clearQueue()">목록 비우기</button><small>화면을 닫으면 반영 전 목록은 사라집니다.</small></div><div id="limit"></div><div id="notice"></div></section>
 <div id="grid"><article id="nav" class="panel"><h2>업무 후보</h2><input placeholder="시트 · 제목 · KPI 번호" id="query" oninput="showList(true)"><div id="list"></div></article><article id="source" class="panel"></article><article id="edit" class="panel"></article></div></div>
 <div id="saved" hidden></div><div id="err" role="alert" onclick="this.textContent=''"></div>
 </main></div>
@@ -72,16 +72,35 @@ async function refresh(prefer){
  data=await api('data?b='+$('jobs').value);back()
  $('notice').innerHTML=data.warnings.length?'<div class="notice">'+data.warnings.map(esc).join('<br>')+'</div>':''
  $('counts').textContent='KPI '+Object.keys(data.registry).length+'건　·　활동 후보 '+data.rows.length+'조각　 '+['대기','보류','신규','정정','제외'].map(k=>k+' '+data.rows.filter(r=>r.decision==k).length).join('  ·  ')
+ const reason=$('holdFilter').value
+ const counts=new Map()
+ for(const row of data.rows) if(row.decision==='보류')counts.set(holdReason(row),(counts.get(holdReason(row))||0)+1)
+ $('holdFilter').replaceChildren(new Option('보류 사유 전체',''))
+ for(const [name,count] of counts) $('holdFilter').add(new Option(name+' ('+count+'건)',name,false,name===reason))
  sel=prefer;showList(false)
 }
+function holdReason(row){
+ return row.flags.find(flag=>flag.startsWith('보류 사유 '))?.slice(6) || '사유 미기록'
+}
 function showList(reset){
+ queueStatus()
+ $('holdFilter').hidden=$('filter').value!=='보류'
  const f=$('filter').value,q=$('query').value.toLowerCase()
- filtered=data.rows.filter(r=>(!chosen||chosen.has(r.id))&&(f=='전체'||r.decision==f||(f=='확인 필요'&&r.flags.length&&r.decision=='대기'))&&[r.sheet,r.no,r.title,r.candidate_title].join(' ').toLowerCase().includes(q))
+ filtered=data.rows.filter(r=>($('holdFilter').hidden || !$('holdFilter').value || holdReason(r)===$('holdFilter').value)&&(!chosen||chosen.has(r.id))&&(f=='전체'||r.decision==f||(f=='확인 필요'&&r.flags.length&&r.decision=='대기'))&&[r.sheet,r.no,r.title,r.candidate_title].join(' ').toLowerCase().includes(q))
  if(reset||!filtered.some(r=>r.id===sel))sel=filtered[0]?.id
- $('list').innerHTML=filtered.map(r=>'<button class="item '+(sel==r.id?'active':'')+'" onclick="sel='+r.id+';showList(false)"><small>'+esc(r.date||'날짜 미확인')+' · '+esc(r.sheet)+' · '+esc(r.cell)+'</small><br>'+esc(r.title||r.fragment.slice(0,25))+'<br><small>'+esc(r.classification ? r.classification+' · ' : '')+esc(r.same_title_count > 1 ? '같은 제목 후보 '+r.same_title_count+'건 · ' : '')+esc(r.decision)+(r.flags.length?'　• 확인':'')+'</small></button>').join('')||'<p>선택한 조건에 해당하는 기록이 없어요.</p>'
+ $('list').innerHTML=filtered.map(r=>'<button class="item '+(sel==r.id?'active':'')+'" onclick="sel='+r.id+';showList(false)"><small>'+esc(r.date||'날짜 미확인')+' · '+esc(r.sheet)+' · '+esc(r.cell)+'</small><br>'+esc(r.title||r.fragment.slice(0,25))+'<br><small>'+esc(r.classification ? r.classification+' · ' : '')+esc(r.same_title_count > 1 ? '같은 제목 후보 '+r.same_title_count+'건 · ' : '')+esc(queue.has(r.id)?'검토 완료 · 반영 대기':r.decision)+(r.flags.length?'　• 확인':'')+'</small></button>').join('')||'<p>선택한 조건에 해당하는 기록이 없어요.</p>'
  render(filtered.find(r=>r.id===sel))
 }
 function render(r){
+ renderCandidate(r)
+ const saved=queue.get(r?.id)
+ if(!saved||!$('reason'))return
+ for(const field of document.querySelectorAll('[id^=f_]'))field.value=saved[field.id.slice(2)]||''
+ for(const id of ['reason','related'])$(id).value=saved[id]||''
+ for(const id of ['etc','distinct'])$(id).checked=saved[id]
+ for(const field of document.querySelectorAll('[data-cond]'))field.value=saved.conditions[field.dataset.cond]||''
+}
+function renderCandidate(r){
  const src=$('source'),ed=$('edit');src.scrollTop=ed.scrollTop=0
  if(!r){src.innerHTML='<h2>검토할 후보 없음</h2>필터와 열 설정을 확인하세요.';ed.innerHTML='<div class="row"><button class="btn" onclick="analyze()">패턴 분석</button><button class="btn" onclick="database()">저장된 DB 열기</button></div>';return}
  let info=data.registry[r.no]
@@ -92,7 +111,7 @@ function render(r){
  const dateBox=r.year_basis?'<section class="box"><b>업무일 후보</b><p class="muted">'+esc(r.year_basis)+'</p>'+(dates.length?'<select id="datepick" onchange="pickDate(this)"><option value="">날짜 선택 ('+dates.length+'개)</option>'+dates.map(d=>'<option value="'+esc(d)+'">'+esc(d)+(r.in_period?.includes(d)?' · KPI 기간 내':'')+'</option>').join('')+'</select>':'후보 없음')+(r.year_conflict?' <small>원문 확인 후 사유 필수</small>':'')+'</section>':''
  const personInfo=(r.person_notes||[]).map(esc).join('<br>')
  const assist='<div class="cols">'+f('owner','담당자 · 여러 명은 쉼표 구분')+f('author','원작성자')+'</div>'+(personInfo?'<div class="muted">'+personInfo+'</div>':'')+(r.name_hints?.length?'<button class="btn" id="usePeople" type="button">괄호 후보를 담당자로 적용</button>':'')
- ed.innerHTML='<h2>반영할 활동　<small>검토 후 수정 가능</small></h2>'+dateBox+'<div class="cols">'+f('date','업무일')+f('no','주 KPI No. (수동 입력)')+'</div><small>번호는 검토 후 직접 연결하고 사유를 입력하세요.</small>'+'<label>관련 KPI 번호 (선택)<input id="related" placeholder="여러 개라면 쉼표로 구분"></label>'+f('title','Task 이름')+'<small>'+esc(r.title_basis||'제목을 원문에서 확인해 주세요')+'</small>'+assist+'<label><input type="checkbox" id="etc"> KPI 없는 일반 업무</label>'+f('body','수행 내용',2)+'<details open><summary>분석 조건 · 여러 값은 쉼표로 구분</summary><div class="cols">'+[...new Set([...Object.keys(r.conditions),'Recipe','Step','Sensor','호기','PM','데이터기간','현상','방법'])].map(k=>'<label>'+esc(k)+'<input data-cond="'+esc(k)+'" value="'+esc(r.conditions[k])+'"></label>').join('')+'</div></details>'+f('next','다음 할 일')+'<details><summary>관찰 · 결과 · 정정</summary>'+f('observation','관찰')+f('result','결과')+'<label>정정할 활동 ID<input id="target"></label><label>현재 버전<input id="base"></label><label><input type="checkbox" id="distinct">같은 날짜·내용이지만 별도 수행임</label><button class="btn" onclick="commitRow(1)">기존 활동 정정</button></details><input id="reason" placeholder="보류·제외·정정·번호/날짜 변경 사유"><footer><button class="btn danger" onclick="commitRow(2)">제외</button><button class="btn" onclick="commitRow(3)">보류</button><span class="grow"></span><button class="pri" onclick="commitRow(0)">신규 승인 →</button></footer>'
+ ed.innerHTML='<h2>반영할 활동　<small>검토 후 수정 가능</small></h2>'+dateBox+'<div class="cols">'+f('date','업무일')+f('no','주 KPI No. (수동 입력)')+'</div><small>번호는 검토 후 직접 연결하고 사유를 입력하세요.</small>'+'<label>관련 KPI 번호 (선택)<input id="related" placeholder="여러 개라면 쉼표로 구분"></label>'+f('title','Task 이름')+'<small>'+esc(r.title_basis||'제목을 원문에서 확인해 주세요')+'</small>'+assist+'<label><input type="checkbox" id="etc"> KPI 없는 일반 업무</label>'+f('body','수행 내용',2)+'<details open><summary>분석 조건 · 여러 값은 쉼표로 구분</summary><div class="cols">'+[...new Set([...Object.keys(r.conditions),'Recipe','Step','Sensor','호기','PM','데이터기간','현상','방법'])].map(k=>'<label>'+esc(k)+'<input data-cond="'+esc(k)+'" value="'+esc(r.conditions[k])+'"></label>').join('')+'</div></details>'+f('next','다음 할 일')+'<details><summary>관찰 · 결과 · 정정</summary>'+f('observation','관찰')+f('result','결과')+'<label>정정할 활동 ID<input id="target"></label><label>현재 버전<input id="base"></label><label><input type="checkbox" id="distinct">같은 날짜·내용이지만 별도 수행임</label><button class="btn" onclick="commitRow(1)">기존 활동 정정</button></details><input id="reason" placeholder="보류·제외·정정·번호/날짜 변경 사유"><footer><button class="btn danger" onclick="commitRow(2)">제외</button><button class="btn" onclick="commitRow(3)">보류</button><span class="grow"></span><button class="btn" onclick="commitRow(4)">검토 완료 목록에 추가</button><button class="pri" onclick="commitRow(0)">신규 승인 →</button></footer>'
  if($('usePeople'))$('usePeople').onclick=()=>{
   const field=$('f_owner'), title=$('f_title')
   field.value=[...new Set(field.value.split(/[,·]/).map(x=>x.trim()).filter(Boolean).concat(r.name_hints))].join(', ')
@@ -101,12 +120,43 @@ function render(r){
 }
 function pickDate(el){$('f_date').value=el.value}
 async function splitCell(){await api('split',{id:sel,starts:$('starts').value,reviewer:$('user').value});await refresh()}
+const queue=new Map()
+function queueStatus(){
+ const rows=[...queue.values()].filter(v=>v.batch===data.batch)
+ $('bulkActions').hidden=!rows.length
+ $('pendingCount').textContent='검토 완료 '+rows.length+'건'
+ return rows
+}
+function clearQueue(){
+ for(const v of queueStatus()) queue.delete(v.id)
+ showList(false)
+}
+async function approveQueue(){
+ const rows=queueStatus()
+ if(!rows.length||!confirm(rows.map(v=>v.date+' · '+v.title+' · '+(v.no||'일반 업무')).join('\n')+'\n위 '+rows.length+'건을 순서대로 승인할까요? 오류가 나면 나머지는 대기합니다.'))return
+ $('work').inert=true
+ let failed
+ try {
+  for(const v of rows){
+   if(await api('save',v)!=='신규')throw Error('검토 상태가 변경되었습니다.')
+   queue.delete(v.id)
+  }
+ } catch(e){failed=e}
+ finally{$('work').inert=false}
+ await refresh(queueStatus()[0]?.id)
+ if(failed)error(failed.message)
+}
 async function commitRow(i){
  let v={id:sel,picked:$('datepick')?.value,related:$('related').value,action:['신규','정정','제외','보류'][i],reviewer:$('user').value,reason:$('reason').value,etc:$('etc').checked,distinct:$('distinct').checked,target:$('target').value,base:$('base').value}
  for(let e of document.querySelectorAll('[id^=f_]'))v[e.id.slice(2)]=e.value
- if(i<2)v.conditions=Object.fromEntries([...document.querySelectorAll('[data-cond]')].filter(e=>e.value.trim()).map(e=>[e.dataset.cond,e.value.trim()]))
+ if(i===4||i<2)v.conditions=Object.fromEntries([...document.querySelectorAll('[data-cond]')].filter(e=>e.value.trim()).map(e=>[e.dataset.cond,e.value.trim()]))
  let next=filtered[filtered.findIndex(r=>r.id==sel)+1]?.id
- await api('save',v);await refresh(next)
+ if(i===4){
+  if(!v.date||!v.title.trim()||!v.body.trim()||(!v.etc&&!v.no.trim())||!v.reason.trim())return error('업무일, KPI 또는 일반 업무, 업무명, 수행 내용, 연결 근거를 입력하세요.')
+  queue.set(sel,{...v,action:'신규',batch:data.batch})
+  sel=next||sel;showList(false);return
+ }
+ await api('save',v);queue.delete(v.id);await refresh(next)
 }
 async function database(){$('report').hidden=true;
  let rows=await api('daily');$('work').hidden=$('up').hidden=true;$('saved').hidden=false

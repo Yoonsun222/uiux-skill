@@ -36,7 +36,7 @@ if(!user || user.temporary) {
     (admin?'<label class="search">'+ic('search')+'<input id="directoryQuery" type="search" aria-label="계정 검색" placeholder="이름, 로그인 ID, 역할, 업무 영역 검색"></label>':'')+
     '</div><div class="flex"><time class="hide">'+todayText+'</time><a class="btn" href="workspace">업무로 돌아가기</a><button class="btn" onclick="signOut()">로그아웃</button></div>';
   content.innerHTML=(admin?pageTitle('시스템 · 권한 관리','사용자 계정, 역할(조회자/작성자/관리자), 업무 영역과 참여 업무를 관리합니다.','<button class="pri" onclick="openCreate()">'+ic('users')+'새 사용자 등록</button>')+
-    '<nav class="tabs" aria-label="시스템 관리"><span class="on" aria-current="page">계정 및 역할</span><a href="workspace#log">감사 기록</a><a href="workspace#settings">DB 백업 및 복구</a></nav><div id="directory" class="stack"><p class="muted">계정을 불러오는 중…</p></div>':
+    '<nav class="tabs" aria-label="시스템 관리"><span class="on" aria-current="page">계정 및 역할</span><button onclick="openDirectoryPanel(&quot;areaSummary&quot;)">업무 영역 · 범위</button><button onclick="openDirectoryPanel(&quot;references&quot;)">임시 기준정보</button><a href="workspace#log">감사 기록</a><a href="workspace#settings">DB 백업 및 복구</a></nav><div id="directory" class="stack"><p class="muted">계정을 불러오는 중…</p></div>':
     pageTitle('내 계정',safe(user.name)+' · '+user.role+' · 열람 영역 '+safe(user.area==='*'?'전체':user.area)))+
     fold('내 비밀번호 변경',passwordForm,admin?'':' open');
   if(admin) loadDirectory();
@@ -50,6 +50,44 @@ function openCreate(){
   if(!create) return;
   create.hidden=false;
   create.querySelector('input').focus();
+}
+function openDirectoryPanel(id){
+  const panel=document.getElementById(id);
+  if(!panel)return;
+  panel.open=true;
+  panel.scrollIntoView({block:'center'});
+}
+async function showReferences(panel){
+  if(!panel.open || panel.dataset.ready)return;
+  const out=panel.querySelector('article');
+  try{
+    const response=await fetch('reference-values');
+    if(!response.ok)throw Error();
+    const rows=await response.json();
+    panel.dataset.ready='1';
+    const field=panel.querySelector('select'), query=panel.querySelector('input');
+    for(const name of new Set(rows.map(row=>row.field)))field.add(new Option(name,name));
+    out.onclick=async event=>{
+      const button=event.target.closest('button[data-map]');
+      if(!button)return;
+      const row=rows[Number(button.dataset.map)];
+      button.disabled=true;
+      try{
+        const response=await fetch('map-reference',{method:'POST',body:JSON.stringify({...row,official:button.parentElement.querySelector('input').value})});
+        const result=await response.json();
+        if(!response.ok)throw Error(result.error);
+        row.official=result.official;
+        button.textContent=row.official?'연결됨':'해제됨';
+      }catch{button.textContent='다시 시도'}finally{button.disabled=false}
+    };
+    rows.forEach((r,i)=>r.index=i);
+    const draw=()=>{
+      const matches=rows.filter(row=>(!field.value||row.field===field.value)&&(row.value+' '+row.official).toLowerCase().includes(query.value.trim().toLowerCase()));
+      out.innerHTML='<small>'+matches.length+'건 · 기본 조건과 확정 기록에서 사용한 표기별 건수 · 원문을 유지하며 공식 명칭으로도 활동을 검색합니다. 빈칸으로 저장하면 연결이 해제됩니다.</small><table><thead><tr><th>항목</th><th>입력값</th><th>사용 건수</th><th>공식 명칭</th></tr></thead><tbody>'+
+        matches.map(row=>'<tr><td>'+safe(row.field)+'</td><td class="wrapText">'+safe(row.value)+'</td><td>'+row.count+'</td><td class="row"><input aria-label="공식 명칭" maxlength="200" value="'+safe(row.official)+'"><button type="button" class="btn compact" data-map="'+row.index+'">저장</button></td></tr>').join('')+'</tbody></table>';
+    };
+    field.onchange=query.oninput=draw;draw();
+  }catch{out.textContent='기준정보를 불러오지 못했어요.'}
 }
 async function loadDirectory(){
   const root=document.querySelector('#directory');
@@ -66,7 +104,23 @@ async function loadDirectory(){
       form('update',(self?'':'<div class="formGrid">'+access(item)+pass('임시 비밀번호 재발급 · 변경할 때만 입력',false)+'<label class="checkLabel"><input name="active" type="checkbox" '+(item.active?'checked':'')+'> 계정 활성화</label></div>')+
       '<div><h3>참여 업무</h3><small>작성자와 관리자만 편집할 수 있습니다. 저장하면 해당 사용자는 다시 로그인해야 합니다.</small></div><div class="tasks">'+(choices||'<p class="muted">등록된 업무가 없습니다.</p>')+'</div>','변경 저장',item.id)+'</div></details>';
   }
-  root.innerHTML='<section class="panel flush" id="createAccount" hidden><div class="panelHead"><h2>새 사용자 등록</h2><small>첫 로그인 때 비밀번호를 바꾸게 됩니다</small></div><div class="pad">'+
+  const handovers = [];
+  for (const owner of users.filter(person=>!person.active)) {
+    for (const task of tasks.filter(t=>t.assignee===owner.name && !t.closed_on && t.status!=='완료')) {
+      const options = users.filter(u=>u.active && u.role!=='조회자' && ['*',task.area].includes(u.area))
+        .map(u=>'<option value="'+u.id+'">'+safe(u.name)+'</option>').join('');
+      handovers.push('<form data-action="reassign" class="row"><input type="hidden" name="task" value="'+task.id+
+        '"><input type="hidden" name="from" value="'+owner.id+'"><strong>'+safe(owner.name)+' · '+safe(task.area)+' · '+safe(task.title)+
+        '</strong><label>새 담당자<select name="to" required><option value="">선택</option>'+options+
+        '</select></label><div class="formActions"><button class="btn">업무 재배정</button></div><output role="alert"></output></form>');
+    }
+  }
+  const areas = [...new Set(tasks.map(t=>t.area).concat(users.map(u=>u.area)))].filter(a=>a!=='*');
+  root.innerHTML=(handovers.length ? '<section class="panel stack"><h2>비활성 계정의 담당 업무 · '+handovers.length+
+    '건</h2><small>새 담당자에게 참여 권한을 이전하고 원작성자와 기존 기록은 유지합니다.</small><div class="handoverList" role="region" aria-label="담당자 재배정 목록" tabindex="0">'+handovers.join('')+'</div></section>' : '')+
+    '<details id="references" class="panel" ontoggle="showReferences(this)"><summary>임시 기준정보</summary><div class="formGrid"><select aria-label="기준정보 항목"><option value="">전체 항목</option></select><input aria-label="기준정보 검색" placeholder="입력값 검색"></div><article>불러오는 중…</article></details><details id="areaSummary" class="panel"><summary>업무 영역 · 범위</summary>'+areas.map(area=>'<p class="pad">'+safe(area)+' · 업무 '+
+      tasks.filter(t=>t.area===area).length+'건 · 열람 가능 계정 '+users.filter(u=>u.active && [area,'*'].includes(u.area)).length+'명</p>').join('')+'</details>'+
+    '<section class="panel flush" id="createAccount" hidden><div class="panelHead"><h2>새 사용자 등록</h2><small>첫 로그인 때 비밀번호를 바꾸게 됩니다</small></div><div class="pad">'+
     form('create','<div class="formGrid">'+identity+access()+pass('임시 비밀번호 · 12자 이상')+'</div>','계정 발급')+'</div></section>'+
     '<p class="notice quiet">'+ic('info')+'기존 업무는 참여자를 지정해야 편집할 수 있습니다. 담당자나 권한을 바꿔도 기존 기록의 원작성자는 그대로 보존됩니다.</p>'+
     '<div class="between"><h2>사용자 <span class="count">'+users.length+'명</span></h2><output id="directoryCount"></output></div>'+
@@ -101,6 +155,9 @@ document.addEventListener('submit',async event=>{
   const body={...Object.fromEntries(data),action};
   const out=f.querySelector('output'),button=f.querySelector('.formActions button');
   if(body.confirm && body.confirm!==body.password){out.textContent='비밀번호 확인이 일치하지 않습니다.';return}
+  if(action==='reassign'){
+    for(const key of ['task','from','to']) body[key]=Number(body[key]);
+  }
   if(action==='update'){
     body.id=Number(f.dataset.id);body.active=data.has('active');body.tasks=data.getAll('tasks').map(Number);
     if(body.id===user.id)Object.assign(body,{role:user.role,area:user.area,active:true});
@@ -110,7 +167,7 @@ document.addEventListener('submit',async event=>{
     const response=await fetch('account',{method:'POST',body:JSON.stringify(body)});
     if(!response.ok){out.textContent=(await response.json()).error;return}
     if(action==='password')notifyAccountChange();
-    location.replace(['create','update'].includes(action)?'account':'workspace');
+    location.replace(['create','update','reassign'].includes(action)?'account':'workspace');
   }catch{out.textContent='서버 연결을 확인하세요.'}finally{button.disabled=false}
 });
 </script></html>

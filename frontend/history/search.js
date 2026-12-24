@@ -1,10 +1,17 @@
 const defaults=clone(search)
 function favorites(){
   if(!connectedWorkspace) return workspace();
-  return title('즐겨찾기','별표를 표시한 업무는 내 계정에 저장됩니다.',
+  return title('즐겨찾기','별표를 표시한 과제, 업무, 분석 활동은 내 계정에 저장됩니다.',
+    B('기간별 이력 보기','go(9)','btn') +
     B('전체 업무','go(3)','btn')) +
-    '<label class="search">'+ic('search')+'<input id="favoriteQuery" type="search" aria-label="즐겨찾기 검색" placeholder="즐겨찾는 업무명, 영역, KPI, 담당자 검색" oninput="showWorkspaceTasks()"></label>'+
+    '<label class="search">'+ic('search')+'<input id="favoriteQuery" type="search" aria-label="즐겨찾기 검색" placeholder="과제, 업무명, 담당자, 활동 내용 검색" oninput="showWorkspaceTasks()"></label>'+
     '<section id="workspaceTasks" class="stack tightStack" aria-live="polite"></section>' + savedView();
+}
+
+function recentSearch(days) {
+  search.start = days ? day(today,1-days) : '';
+  search.end = days ? today : '';
+  render();
 }
 
 function explore(){
@@ -36,6 +43,7 @@ function explore(){
        [['all','통합 검색'],['activity','실제 분석 활동'],['kpi','KPI 기본 조건'],['task','업무 기본 조건']].map(([key,label])=>
        '<option value="'+key+'" '+(basis===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label>' : '') +'</div>'+
     '<div class="between"><div class="row">'+(catalog ? '' : '<small>검색어 범위</small>'+seg(['전체','적용 조건','결과'],s.scope,'search.scope=@;render()'))+
+    (catalog ? '' : [0,7,30].map(days=>B(days?'최근 '+days+'일':'전체 기간','recentSearch('+days+')','btn compact')).join(''))+
     '</div><div class="row"><small>추천 검색</small>'+
     ['RF Power','Pressure','Step 15'].map(n=>B(n,"search.q='"+n+"';render()",'chip line mono')).join('')+
     (catalog?'':connectedWorkspace?B('선택 해제','clearComparison()','link'):B('선택 해제','pick.clear();results()','link'))+
@@ -82,7 +90,7 @@ async function searchDefaults(panel=$('#approvedPanel'),basis=search.basis){
     const rows=await (isKpi ? workspaceApi.kpis() : workspaceApi.tasks())
     if(!panel.isConnected || request!==approvedRequest) return
     const terms=search.q.trim().toLowerCase().split(/\s+/)
-    const hits=rows.filter(row=>{
+    const hits=rows.filter(inArea).filter(row=>{
       const c=defaultsForTask(row)
       const text=[row.title,row.area,row.kpi_title,'#'+(row.no||row.kpi_no||''),...Object.values(row.effective)].join(' ').toLowerCase()
       return terms.every(t=>text.includes(t)) && defaultSearchKeys.every((key,i)=>matchesCondition(c,i,search[key]))
@@ -95,4 +103,53 @@ async function searchDefaults(panel=$('#approvedPanel'),basis=search.basis){
   } catch {
     if(request===approvedRequest)panel.textContent='기본 조건을 불러오지 못했어요.'
   }
+}
+
+function itemStar(kind,item) {
+  const id = kind === 'kpi' ? item.no : item.activity_id;
+  const label = (kind === 'kpi' ? 'KPI' : '활동') + (item.favorite ? ' 즐겨찾기 해제' : ' 즐겨찾기 추가');
+  const action = 'changeStar(this,' + JSON.stringify(kind) + ',' + JSON.stringify(id) + ')';
+  return '<button type="button" class="favoriteToggle" title="'+label+'" aria-label="'+label+
+    '" aria-pressed="'+Boolean(item.favorite)+'" onclick="'+esc(action)+'">'+ic('star')+'</button>';
+}
+
+async function changeStar(button,kind,id) {
+  const item = kind==='kpi' ? managedKpis.find(k=>k.no===id) : approvedRows.find(r=>r.activity_id===id);
+  if (!item || button.disabled) return;
+  button.disabled = true;
+  try {
+    const result = await workspaceApi.personal({kind,id,favorite:!item.favorite});
+    item.favorite = result.favorite;
+    if (button.isConnected) button.outerHTML = itemStar(kind,item);
+    if (page===5) showWorkspaceTasks();
+    msg(result.favorite ? '즐겨찾기에 추가했어요.' : '즐겨찾기에서 해제했어요.');
+  } catch (err) {
+    button.disabled = false;
+    msg(err.message);
+  }
+}
+
+function showFavorites(panel) {
+  const term = $('#favoriteQuery').value.trim().toLowerCase();
+  const tasks = workspaceTasks.filter(t=>t.favorite);
+  const kpis = managedKpis.filter(k=>k.favorite);
+  const records = approvedRows.filter(r=>r.favorite);
+  const counts = [kpis.length+tasks.length+records.length,kpis.length,tasks.length,records.length];
+  panel.innerHTML = '<div class="row">'+seg(['전체','KPI 과제','업무','분석 활동'].map((s,i)=>s+' ('+counts[i]+')'),tab,'tab=@;showWorkspaceTasks()')+'</div>';
+  const includes = values => values.join(' ').toLowerCase().includes(term);
+  const section = (n,label,rows,draw) => {
+    if (tab && tab!==n) return;
+    const block = document.createElement('section');
+    block.className = 'stack tightStack';
+    block.innerHTML = '<h2>즐겨찾는 '+label+' · '+counts[n]+'건</h2>';
+    panel.append(block);
+    if (rows.length) appendPages(block,rows,draw);
+    else block.insertAdjacentHTML('beforeend',empty(term?'검색 결과가 없어요.':label+' 옆 별표를 눌러 추가하세요.'));
+  };
+  section(1,'KPI',kpis.filter(k=>includes([k.no,k.title,k.area,k.assignee])),rows=>rows.map(k=>
+    '<article class="panel row">'+itemStar('kpi',k)+chip('#'+k.no)+chip(k.area)+
+    B(esc(k.title),'openManagedKpi('+JSON.stringify(k.no)+')','name')+
+    '<small>하위 업무 '+k.tasks.length+'건 · 완료 '+kpiProgress(k).done+'건</small></article>').join(''));
+  section(2,'업무',tasks.filter(t=>includes([t.title,t.area,t.assignee,'#'+t.kpi_no,t.kpi_title])),favoriteList);
+  section(3,'분석 활동',records.filter(r=>includes([r.task,r.body,r.result,r.author,r.work_date,r.kpi_no])),rows=>rows.map(approvedEntry).join(''));
 }

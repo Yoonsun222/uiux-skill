@@ -16,6 +16,7 @@ function home() {
   if (!connectedWorkspace) return workspace();
   return title('공정 분석 워크스페이스 홈','오늘 작성 중인 초안과 참여 중인 업무를 확인하고 바로 기록을 이어갑니다.') +
     '<div id="homeMetrics">' + homeMetrics() + '</div>' +
+    '<div class="split homeOverview"><section id="teamInbox" class="panel stack tightStack" aria-label="내 알림"></section><section id="dailyRing" class="panel"></section></div>' +
     '<div class="split"><section class="panel flush" id="homeWork" aria-live="polite"><p class="pad muted">업무와 기록을 불러오는 중…</p></section>' +
     '<div class="stack"><section class="panel flush" id="homeFeed"></section><section class="panel stack tightStack" id="homeConditions"></section></div></div>';
 }
@@ -27,12 +28,12 @@ function homeMetrics(tasks = [], kpis = [], records = [], pending = null) {
   const weekEnd = day(today, 6 - (new Date(today).getUTCDay() + 6) % 7);
   const due = open.filter(kpi => kpi.due_on && kpi.due_on <= weekEnd).length;
   const written = records.filter(row => row.author === workspaceActor()).length;
-  const drafts = db.drafts.filter(row => row.d === today).length;
+  const drafts = db.drafts.filter(row => row.d === today && (!filterArea || tasks.some(task=>task.id===row.taskId))).length;
   return metricCards([
     ['오늘 내 Daily 기록','daily',written,'확정됨 · 임시초안 ' + drafts + '건','openTodayRecords()'],
     ['진행 중 KPI','flag',open.length,due ? '이번 주까지 목표 기한 ' + due + '건' : '이번 주 기한 없음','go(2)'],
     ['내 담당 업무','list',mine.length,'진행 ' + count('진행 중') + ' · 대기 ' + count('대기') + ' · 미착수 ' + count('미착수'),'openMyTasks()'],
-    pending !== null ? ['Excel 이관 검토 대기','up',pending,pending ? '원문 대조와 승인 필요' : '검토할 조각 없음','go(7)'] :
+    pending !== null && !filterArea ? ['Excel 이관 검토 대기','up',pending,pending ? '원문 대조와 승인 필요' : '검토할 조각 없음','go(7)'] :
     ['오늘 확정된 팀 활동','done',records.length,'열람 가능한 업무 기준','openTodayRecords()']
   ]);
 }
@@ -62,7 +63,7 @@ function startHomeDaily(id) {
   const workDate = localWorkDate();
   if (workDate !== today) return go(0);
   const task = workspaceTasks.find(item => item.id === id);
-  if (task && myTask(task) && task.kpi_title) beginDaily(task, workDate);
+  if (task && myTask(task)) beginDaily(task, workDate);
 }
 
 // Resume the day's draft for this task unless a separate row is requested.
@@ -83,7 +84,7 @@ function conditionValues(item, limit = 3) {
 function homeTaskRow(task, workDate, done) {
   const id = Number(task.id);
   const count = db.drafts.filter(row => row.taskId === id && row.d === workDate).length;
-  const viewing = task.can_edit === false || !task.kpi_title;
+  const viewing = task.can_edit === false;
   const values = conditionValues(task);
   const line = [task.next_plan && '다음 계획: ' + task.next_plan, task.expected_end_on && '예상 종료 ' + task.expected_end_on].filter(Boolean).join(' · ');
   return '<article class="line"><div class="grow stack slim"><div class="row">' + (task.kpi_no ? chip('#' + task.kpi_no,'mono blue') : chip('KPI 미연결')) +
@@ -96,13 +97,18 @@ function homeTaskRow(task, workDate, done) {
 
 function homeDailyList(tasks, records, workDate) {
   const written = new Set(records.filter(row => row.author === workspaceActor()).map(row => row.task_id));
-  const active = tasks.filter(task => myActiveTask(task) && task.kpi_title && task.can_edit !== false);
+  const active = tasks.filter(task => myActiveTask(task) && task.can_edit !== false);
   const complete = active.filter(task => written.has(task.id)).length;
-  const rank = task => written.has(task.id) * 10 + (task.can_edit === false || !task.kpi_title) * 5 + ['진행 중','대기','미착수'].indexOf(task.status);
+  const rank = task => written.has(task.id) * 10 + (task.can_edit === false) * 5 + ['진행 중','대기','미착수'].indexOf(task.status);
   const rows = tasks.toSorted((a,b) => rank(a) - rank(b));
   const draw = list => list.map(task => homeTaskRow(task,workDate,written.has(task.id))).join('');
-  return (active.length ? '<div class="dailyMeter"><small>진행 중 업무의 오늘 Daily</small><progress aria-label="오늘 내 Daily 작성" value="' + complete + '" max="' + active.length +
-    '"></progress><span class="mono">' + complete + ' / ' + active.length + '건 완료</span></div>' : '') + '<div class="lines">' + draw(rows.slice(0,8)) + '</div>' +
+  const percent = active.length ? Math.round(100*complete/active.length) : 0;
+  $('#dailyRing').innerHTML = '<div class="completionRing" aria-hidden="true" style="--rate:'+percent+'%"><strong>'+
+    (active.length ? percent+'%' : '—')+'</strong></div><div class="stack slim"><h2>오늘의 Daily 작성률</h2>'+
+    '<small>진행 중인 내 업무 기준</small><div class="row">'+chip('작성 '+complete+'건','blue')+
+    chip('남은 업무 '+(active.length-complete)+'건')+'</div></div>';
+  if (!rows.length) return '<p class="pad muted">내가 담당한 미완료 업무가 없어요.</p>';
+  return '<div class="lines">' + draw(rows.slice(0,8)) + '</div>' +
     (rows.length > 8 ? '<details class="moreRows"><summary>나머지 ' + (rows.length - 8) + '건 펼치기</summary><div class="lines">' + draw(rows.slice(8)) + '</div></details>' : '');
 }
 
@@ -124,21 +130,23 @@ async function loadHome() {
   if (!panel) return;
   const workDate = today;
   try {
-    const [tasks,kpis,records,recent,review] = await Promise.all([
+    const [allTasks,allKpis,allRecords,recent,review] = await Promise.all([
       workspaceApi.tasks(),
       workspaceApi.kpis(),
       workspaceApi.history(workDate),
-      workspaceApi.historyPage({page:1}),
+      workspaceApi.historyPage({page:1,filterArea}),
       account?.role === '관리자' ? workspaceApi.importPending() : null
     ]);
     if (panel !== $('#homeWork')) return;
+    const tasks = allTasks.filter(inArea), kpis = allKpis.filter(inArea), records = allRecords.filter(inArea);
     workspaceTasks = tasks;
     managedKpis = kpis;
+    refreshInbox(tasks,kpis);
     const mine = tasks.filter(myTask);
     $('#homeMetrics').innerHTML = homeMetrics(tasks,kpis,records,review?.pending ?? null);
     panel.innerHTML = '<div class="panelHead"><div class="row"><h2>내 담당 업무</h2><small>기록을 작성하거나 상세 이력으로 이동합니다</small></div>' +
       B('전체 업무 보기 ' + ic('arrow'),'go(3)','link') + '</div>' +
-      (mine.length ? homeDailyList(mine,records,workDate) : '<p class="pad muted">내가 담당한 미완료 업무가 없어요.</p>');
+      homeDailyList(mine,records,workDate);
     approvedRows = recent.rows.slice(0,5);
     $('#homeFeed').innerHTML = '<div class="panelHead"><h2>최근 확정된 팀 활동</h2>' + B('기간별 이력 ' + ic('arrow'),'go(9)','link') + '</div><div class="lines">' +
       (approvedRows.map(feedLine).join('') || '<p class="pad muted">아직 확정된 기록이 없어요.</p>') + '</div>';

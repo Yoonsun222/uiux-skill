@@ -1,5 +1,9 @@
 """Local accounts, scoped views and server-side authorization for DeepFlow."""
 import hashlib
+import json
+from datetime import datetime, timezone
+from backend.daily.daily_records import workspace_history
+from backend.daily.workspace_drafts import valid_draft_id, DraftConflict
 import hmac
 import re
 import secrets
@@ -9,6 +13,7 @@ from backend.database.connection import immediate_transaction
 from backend.work.management import change_visibility
 from backend.daily.workspace_drafts import DRAFT_SCHEMA, list_drafts, save_draft
 from backend.admin.activity_log import record_event
+from backend.work.evidence import EVIDENCE_SCHEMA, FILE_META_SCHEMA, file_manifest
 
 from backend.database.store import (add_kpi, add_kpi_task, save_task_management, save_kpi_management,
                    revise_workspace_record, save_workspace_records)
@@ -37,6 +42,20 @@ CREATE TABLE IF NOT EXISTS task_favorite(
 """
 
 
+REFERENCE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS reference_name(
+ field TEXT NOT NULL, original TEXT NOT NULL, official TEXT NOT NULL, PRIMARY KEY(field,original))
+"""
+
+PERSONAL_SCHEMA = """
+CREATE TABLE IF NOT EXISTS personal_item(
+  account_id INTEGER NOT NULL REFERENCES account ON DELETE CASCADE,
+  kind TEXT NOT NULL, area TEXT NOT NULL, ref TEXT NOT NULL,
+  version INTEGER NOT NULL, payload TEXT, updated TEXT NOT NULL,
+  PRIMARY KEY(account_id,kind,area,ref))
+"""
+
+
 class Accounts:
     def __init__(self, db):
         self.db = db
@@ -52,7 +71,13 @@ class Accounts:
           PRIMARY KEY(account_id,task_id));
         """)
         db.execute(FAVORITE_SCHEMA)
+        db.execute(PERSONAL_SCHEMA)
+        db.execute(EVIDENCE_SCHEMA)
+        db.execute(FILE_META_SCHEMA)
+        db.execute(REFERENCE_SCHEMA)
         db.execute(DRAFT_SCHEMA)
+        from backend.work.team import install
+        install(db)
         self.cookie = "df_" + secrets.token_hex(8)
 
     def setup(self):
@@ -111,6 +136,8 @@ class Accounts:
             return
         else:
             require(user and user["role"] == "관리자" and not user["temporary"])
+        if action == "reassign":
+            return self.reassign(user, data)
         role = "관리자" if setup else data["role"]
         area = "*" if setup else data["area"].strip()
         if role not in ROLES or not 1 <= len(area) <= 100 or (role == "관리자" and area != "*"):
@@ -161,13 +188,36 @@ class Accounts:
         if uid != user["id"]:
             self.revoke(uid)
 
+    def reassign(self, user, data):
+        from backend.work.management import management_event
+        from backend.work.profiles import require_active
+        require(user and user["role"] == "관리자" and not user["temporary"])
+        with immediate_transaction(self.db):
+            task = self.db.execute(
+                "SELECT t.*, k.closed_on FROM task t LEFT JOIN kpi k ON k.no=t.kpi_no WHERE t.id=?",
+                (data["task"],)).fetchone()
+            require(task and task["status"] != "완료" and not task["closed_on"])
+            require_active(self.db,task["kpi_no"],task["id"])
+            before = self.db.execute("SELECT name FROM account WHERE id=? AND active=0", (data["from"],)).fetchone()
+            require(before and before["name"] == task["assignee"])
+            after = next((p for p in self.candidates(task["area"]) if p["id"] == data["to"]), None)
+            require(after)
+            self.db.execute("UPDATE task SET assignee=? WHERE id=?", (after["name"],task["id"]))
+            self.db.execute("INSERT INTO task_member VALUES(?,?) ON CONFLICT DO NOTHING", (after["id"],task["id"]))
+            self.db.execute("DELETE FROM task_member WHERE account_id=? AND task_id=?", (data["from"],task["id"]))
+            management_event(self.db,"task",task["id"],"담당 업무 재배정",user["name"],
+                             dict(assignee=after["name"],previous=before["name"]))
+            record_event(self.db,"업무",user["name"],"담당 업무 재배정",task["title"],
+                         {"담당자":before["name"]},{"담당자":after["name"]})
+
     def directory(self, user):
         require(user["role"] == "관리자")
         users = [dict(r) for r in self.db.execute(f"SELECT {PUBLIC} FROM account ORDER BY id")]
         for item in users:
             item["tasks"] = list(self.members(item))
         return dict(users=users, tasks=[dict(r) for r in self.db.execute(
-            "SELECT id,title,area,kpi_no FROM task ORDER BY area,title")])
+            "SELECT t.id,t.title,t.area,t.kpi_no,t.assignee,t.status,k.closed_on FROM task t "
+                "LEFT JOIN kpi k ON k.no=t.kpi_no ORDER BY t.area,t.title")])
 
     def members(self, user):
         return {r[0] for r in self.db.execute("SELECT task_id FROM task_member WHERE account_id=?", (user["id"],))}
@@ -204,10 +254,15 @@ class Accounts:
             for task_id, name in self.db.execute("SELECT m.task_id,a.name FROM task_member m "
                     "JOIN account a ON a.id=m.account_id WHERE a.active=1 ORDER BY a.name"):
                 people.setdefault(task_id,[]).append(name)
+        if action in ("kpis", "workspace-history"):
+            kind = "kpi" if action == "kpis" else "activity"
+            starred = {r[0] for r in self.personal(user, kind)}
         result = []
         for row in rows:
             if user["area"] not in ("*", row["area"]):
                 continue
+            if action in ("kpis", "workspace-history"):
+                row["favorite"] = str(row.get("no") if action == "kpis" else row["activity_id"]) in starred
             if action == "kpis":
                 row["can_manage"] = user["role"] == "관리자" or (
                     user["role"] == "작성자" and row["assignee"] == user["name"])
@@ -230,7 +285,98 @@ class Accounts:
         with immediate_transaction(self.db):
             return save_draft(self.db, user, data)
 
+    def personal(self, user, kind):
+        area = user["area"] if kind == "draft" else ""
+        return self.db.execute(
+            "SELECT ref,payload,version,updated FROM personal_item WHERE account_id=? "
+            "AND kind=? AND area=? AND payload IS NOT NULL ORDER BY updated DESC",
+            (user["id"], kind, area))
+
+    def kpi_drafts(self, user):
+        if user["role"] == "조회자":
+            return []
+        return [dict(id=key, row=json.loads(payload), version=version, updated=stamp)
+                for key, payload, version, stamp in self.personal(user, "draft")]
+
+    def saved_records(self, user):
+        ids = [int(row[0]) for row in self.personal(user, "activity")]
+        rows = []
+        for i in range(0, len(ids), 100):
+            rows.extend(workspace_history(self.db, ids=ids[i:i+100], area=user["area"]))
+        return self.scope(user, rows, "workspace-history")
+
+    def save_personal(self, user, data):
+        kind, ref = data["kind"], data["id"]
+        stamp = datetime.now(timezone.utc).isoformat()
+        with immediate_transaction(self.db):
+            if kind == "draft":
+                require(user["role"] != "조회자")
+                if not valid_draft_id(ref) or type(data["version"]) is not int:
+                    raise ValueError("초안 번호를 확인하세요.")
+                key = (user["id"], kind, user["area"], ref)
+                row = data["row"]
+                if row is not None:
+                    if not isinstance(row, dict) or not isinstance(row.get("fields"), dict) or len(json.dumps(row)) > 15000000:
+                        raise ValueError("KPI 초안 형식 또는 크기를 확인하세요.")
+                    file_manifest(row.get("files", []))
+                    require(not row["fields"].get("area") or user["area"] in ("*", row["fields"]["area"].strip()))
+                current = self.db.execute(
+                    "SELECT version,payload FROM personal_item WHERE account_id=? AND kind=? AND area=? AND ref=?", key
+                ).fetchone()
+                if (current and current[1] is None) or data["version"] != (current[0] if current else 0):
+                    raise DraftConflict("다른 탭에서 변경된 초안입니다. 새로고침하세요.")
+                version = data["version"] + 1
+                self.db.execute("INSERT INTO personal_item VALUES(?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET "
+                                "version=excluded.version,payload=excluded.payload,updated=excluded.updated",
+                                (*key, version, None if row is None else json.dumps(row), stamp))
+                return dict(id=ref, version=version, updated=stamp, row=row)
+            if kind == "kpi" and isinstance(ref, str):
+                self.visible(user, "kpi", ref)
+            elif kind == "activity" and type(ref) is int:
+                require(workspace_history(self.db, ids=[ref], area=user["area"]))
+            else:
+                raise ValueError("즐겨찾기 대상을 확인하세요.")
+            key = (user["id"], kind, "", str(ref))
+            if data["favorite"] is True:
+                self.db.execute("INSERT INTO personal_item VALUES(?,?,?,?,1,'{}',?) ON CONFLICT DO NOTHING", (*key, stamp))
+            elif data["favorite"] is False:
+                self.db.execute("DELETE FROM personal_item WHERE account_id=? AND kind=? AND area=? AND ref=?", key)
+            else:
+                raise ValueError("즐겨찾기 상태를 확인하세요.")
+            return dict(favorite=data["favorite"])
+
+    def selected_people(self, area, chosen):
+        if not isinstance(chosen,list) or any(type(key) is not int for key in chosen):
+            raise ValueError("공동 참여자를 확인하세요.")
+        members = [person for person in self.candidates(area) if person["id"] in chosen]
+        if len(members) != len(set(chosen)):
+            raise ValueError("공동 참여자는 이 업무 영역의 활성 작성자 중에서 선택하세요.")
+        return members
+
+    def register_project(self, user, data):
+        tasks = data.get("first_tasks", [])
+        if not isinstance(tasks,list) or not all(isinstance(t,dict) for t in tasks):
+            raise ValueError("초기 업무를 확인하세요.")
+        with immediate_transaction(self.db):
+            if data.get("draft_id") is not None:
+                changed = self.db.execute(
+                    "UPDATE personal_item SET payload=NULL,version=version+1 WHERE account_id=? AND kind='draft' "
+                    "AND area=? AND ref=? AND version=? AND payload IS NOT NULL",
+                    (user["id"],user["area"],data["draft_id"],data.get("draft_version")))
+                if changed.rowcount != 1:
+                    raise DraftConflict("다른 탭에서 변경하거나 삭제한 초안입니다. 최신 초안을 다시 열어 주세요.")
+            project = add_kpi(self.db,data,actor=user["name"],in_batch=True)
+            members = self.selected_people(project["area"],data.get("members",[]))
+            for i,task in enumerate(tasks,1):
+                try:
+                    add_kpi_task(self.db,dict(task,kpi_no=project["no"]),user["id"],user["name"],members,in_batch=True)
+                except ValueError as error:
+                    raise ValueError(f"초기 업무 {i} · {error} 과제와 업무 모두 저장되지 않았습니다.") from error
+            return project
+
     def write(self, user, action, data):
+        if action == "personal":
+            return self.save_personal(user, data)
         if action == "task-favorite":
             task_id, favorite = data.get("id"), data.get("favorite")
             if type(task_id) is not int or type(favorite) is not bool:
@@ -251,21 +397,22 @@ class Accounts:
             require(user["area"] in ("*", data["area"].strip()))
             if user["role"] != "관리자" and not data.get("assignee","").strip():
                 data["assignee"] = actor
-            return add_kpi(self.db, data, actor=actor)
+            return self.register_project(user,data)
         if action == "kpi-management":
             self.visible(user,"kpi",data["no"])
             owner = self.db.execute("SELECT assignee FROM kpi WHERE no=?", (data["no"],)).fetchone()[0]
             require(user["role"] == "관리자" or owner == actor)
             return save_kpi_management(self.db, dict(data,actor=actor))
         if action == "kpi-tasks":
-            self.visible(user,"kpi",data["kpi_no"])
-            chosen = data.get("members") or []
-            if not isinstance(chosen,list) or any(type(key) is not int for key in chosen):
-                raise ValueError("공동 참여자를 확인하세요.")
-            area = self.db.execute("SELECT area FROM kpi WHERE no=?", (data["kpi_no"],)).fetchone()[0]
-            members = [person for person in self.candidates(area) if person["id"] in chosen]
-            if len(members) != len(set(chosen)):
-                raise ValueError("공동 참여자는 이 업무 영역의 활성 작성자 중에서 선택하세요.")
+            if data.get("general") is True:
+                area = data["area"].strip()
+                require(user["area"] in ("*",area))
+                data = dict(data,kpi_no=None)
+            else:
+                require(isinstance(data.get("kpi_no"),str))
+                self.visible(user,"kpi",data["kpi_no"])
+                area = self.db.execute("SELECT area FROM kpi WHERE no=?", (data["kpi_no"],)).fetchone()[0]
+            members = self.selected_people(area,data.get("members",[]))
             return add_kpi_task(self.db,data,creator=user["id"],actor=actor,members=members)
         members = self.members(user)
         if action == "workspace-revise":

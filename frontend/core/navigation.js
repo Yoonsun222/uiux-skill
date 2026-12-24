@@ -32,17 +32,44 @@ const dateLabel = d => d + ' (' + weekday(d) + ')';
 
 function nav(){
   document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100);
-  $('aside').innerHTML = shellAside(account, parentPage[page] ?? page, {drafts:db.drafts.length});
+  $('aside').innerHTML = shellAside(account, parentPage[page] ?? page, {drafts:db.drafts.length+kpiDrafts.length});
   $('header').innerHTML = '<div class="flex grow">' + I('menu','menu()','메뉴','mobile') +
     I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop') + topbarContext() + '</div>' +
     '<div class="flex">' + topbarActions() + (account ? '<a class="btn" href="account">계정</a>' : '') + '</div>';
+  const picker = $('.areaPicker');
+  if (picker) workspaceApi.areas().then(areas=>{
+    if (!picker.isConnected) return;
+    for (const area of areas) if (area!==filterArea) picker.add(new Option(area,area));
+  }).catch(()=>msg('업무 영역을 불러오지 못했어요.'));
+}
+
+let filterArea = '';
+function inArea(row) {
+  return !filterArea || row.area===filterArea;
+}
+
+function areaPicker() {
+  if (account?.area!=='*' || ![0,2,3,4,5,9].includes(page))
+    return '<span class="chip line hide">' + esc(account ? (account.area === '*' ? '전체 영역' : account.area) : '장비 A') + '</span>';
+  return '<select class="areaPicker" aria-label="업무 영역 선택" onchange="switchArea(this.value)"><option value="">전체 업무 영역</option>'+
+    (filterArea ? '<option selected>'+esc(filterArea)+'</option>' : '')+'</select>';
+}
+
+function switchArea(area) {
+  filterArea = area;
+  boardFilter.area = area;
+  boardFilter.member = boardFilter.owner = '';
+  boardFilter.hidden.clear();
+  selectedRecords.clear();
+  comparedRows = [];
+  go(page);
 }
 
 function topbarContext(){
   if (page === 1) return dailyDatePicker();
   if (page === 14) return editorCrumbs();
   const board = page === 2 && connectedWorkspace;
-  return '<span class="chip line hide">' + esc(account ? (account.area === '*' ? '전체 영역' : account.area) : '장비 A') + '</span>' +
+  return areaPicker() +
     '<label class="search">' + ic('search') + (board ?
       '<input id="boardQuery" type="search" aria-label="보드 검색" placeholder="KPI 번호, 업무명, 조건, 담당자로 좁히기" value="' + esc(boardFilter.q) + '" oninput="boardFilter.q=this.value;renderKpiRows()">' :
       '<input id="query" type="search" aria-label="검색어" placeholder="업무명, 키워드 또는 KPI 번호 검색" value="' + esc(page === 4 ? search.q : '') +
