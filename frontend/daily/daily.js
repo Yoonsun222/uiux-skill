@@ -14,13 +14,12 @@ async function loadDailyTasks() {
     dailyTaskStatus = 'KPI 업무를 불러오지 못했어요.'
   }
   const status = $('#dailyTaskStatus')
-  if (!status) return
-  status.textContent = dailyTaskStatus
+  if (status) status.textContent = dailyTaskStatus
   for (const select of main.querySelectorAll('[data-draft-task]')) {
     const row = draft(select.dataset.draftTask)
     if (row) {
       select.innerHTML = dailyTaskOptions(row)
-      const planLabel = select.closest('tr').querySelector('[data-plan]')
+      const planLabel = $('#r' + row.id)?.querySelector('[data-plan]')
       if (planLabel) planLabel.textContent = currentTaskPlan(row) || '등록된 계획 없음'
     }
   }
@@ -96,11 +95,12 @@ function selectDailyTask(id, selection) {
   row.taskTitle = task?.title || ''
   if (changed) {
     row.c = defaultsForTask(task)
-    if (row.c) msg('업무 기본 조건을 불러왔어요. 조건 적용에서 수정할 수 있어요.')
+    if (row.c) msg('업무 기본 조건을 불러왔어요. 분석 조건에서 수정할 수 있어요.')
     else if (hadConditions) msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')
   }
   save()
   render()
+  if (page === 14) loadEditorHistory()
 }
 
 function taskPlanKey(row) {
@@ -152,7 +152,7 @@ async function previousDaily(id) {
     const task = row.taskId
     try {
       history = (await workspaceApi.historyPage({ task })).rows
-      if (page !== 1 || draft(id) !== row || row.taskId !== task || dlg.open) return
+      if (![1, 14].includes(page) || draft(id) !== row || row.taskId !== task || dlg.open) return
     } catch {
       return msg('이전 기록을 불러오지 못했어요.')
     }
@@ -176,7 +176,7 @@ async function previousDaily(id) {
   if (!records.length)
     return msg('선택한 날짜까지 이 업무에 직접 작성한 기록이 없어요.')
   modal(
-    '이전 기록 · ' + esc(draftTaskName(row)),
+    '이전 기록 재사용 · ' + esc(draftTaskName(row)),
     '<label class="sp">내 기록<select id="previousRecord">' +
       records
         .map(
@@ -190,7 +190,7 @@ async function previousDaily(id) {
         .join('') +
       '</select></label><p class="muted sp">선택한 항목만 빈칸에 채웁니다. 작성 중인 내용과 업무 계획은 유지됩니다.</p>' +
       '<div id="previousFields"></div>',
-    B('취소', 'closeModal()', 'btn') + '<button class="pri" id="applyPrevious">빈칸에 적용</button>',
+    B('취소', 'closeModal()', 'btn') + '<button class="pri" id="applyPrevious">빈칸만 채우기</button>',
   )
   const picker = $('#previousRecord')
   const apply = $('#applyPrevious')
@@ -248,10 +248,6 @@ async function previousDaily(id) {
 }
 function update(id, k, v, refresh = false) {
   let o = draft(id)
-  if (k == 't' && o.c && o.t != v) {
-    o.c = null
-    msg('업무가 바뀌어 이전 분석 조건을 해제했어요.')
-  }
   o[k] = v
   save()
   if (refresh) render()
@@ -275,11 +271,11 @@ function chooseDraft(id, checked) {
 function updateDraftSelection() {
   const rows = db.drafts.filter((row) => row.d === date)
   const n = rows.filter((row) => chosen.has(row.id)).length
-  const all = main.querySelector('.entry thead input')
+  const all = $('#selectAll')
   all.checked = !!n && n === rows.length
   all.disabled = !rows.length
   all.indeterminate = n > 0 && n < rows.length
-  $('#selectedCount').textContent = n + '건 선택'
+  $('#selectedCount').textContent = '(' + n + '건)'
   $('#saveChosen').disabled = !n
 }
 function check(s, id, b) {
@@ -288,16 +284,24 @@ function check(s, id, b) {
 }
 function discard(id) {
   modal(
-    '초안을 삭제할까요?',
-    empty('이 행만 삭제됩니다.'),
+    '임시초안을 삭제할까요?',
+    '<p>' + esc(draftTaskName(draft(id))) + ' 초안 한 건만 삭제합니다. 확정한 기록은 그대로 남습니다.</p>',
     B('취소', 'dlg.close()', 'btn') +
-      B('삭제', "db.drafts=db.drafts.filter(o=>o.id!='" + id + "');dlg.close();save();render()", 'pri'),
+      B('초안 삭제', "deleteDraft('" + id + "')", 'btn danger'),
   )
 }
+function deleteDraft(id) {
+  db.drafts = db.drafts.filter((o) => o.id !== id)
+  chosen.delete(id)
+  dlg.close()
+  save()
+  if (page === 14) go(1)
+  else render()
+}
 function selectAll(checked) {
-  for (const box of main.querySelectorAll('.entry tbody input[type=checkbox]')) {
+  for (const box of main.querySelectorAll('.draftSelect')) {
     box.checked = checked
-    check(chosen, box.closest('tr').id.slice(1), checked)
+    check(chosen, box.closest('[data-draft]').dataset.draft, checked)
   }
   updateDraftSelection()
 }

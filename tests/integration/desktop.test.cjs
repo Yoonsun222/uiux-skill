@@ -47,7 +47,7 @@ with sqlite3.connect(sys.argv[1]) as db:
   await page.goto(url);
   await page.fill('[name=login]','benchmark');
   await page.fill('[name=password]',password);
-  await page.click('form[data-action=login] button');
+  await page.click('form[data-action=login] .formActions button');
   await page.waitForSelector('#homeWork h2');
   const nav=label=>page.locator('aside').getByText(label,{exact:true}).click();
   for(const [width,height] of [[1366,768],[1536,864],[1920,1080]]){
@@ -57,7 +57,7 @@ with sqlite3.connect(sys.argv[1]) as db:
       await page.evaluate(()=>document.fonts.ready);
       const overflow=await page.evaluate(()=>{
         const bad=[];
-        const elements=document.querySelectorAll('html,header,aside,main,.panel,.sheetwrap,.pageTitle,dialog[open],.taskFilters,.activityItems,footer');
+        const elements=document.querySelectorAll('html,header,aside,main,.panel,.strip,.pageTitle,.board,dialog[open],.taskFilters,.activityItems,footer');
         for(const el of elements){
           if(el.clientWidth && el.scrollWidth>el.clientWidth+2)
             bad.push((el.id||el.className||el.tagName)+' +'+(el.scrollWidth-el.clientWidth));
@@ -71,17 +71,27 @@ with sqlite3.connect(sys.argv[1]) as db:
     await inspect('home','#homeWork h2');
     await nav('Daily');
     if(width===1366){
-      await page.getByText('기록 추가',{exact:true}).first().click();
+      await page.getByText('새 Daily 행 추가',{exact:true}).first().click();
       await page.locator('.entry select[data-draft-task]').first().selectOption({label:'설비 점검 1'});
       await page.locator('.entry textarea').first().fill('RF 전압 측정 결과 확인 '+ 'X'.repeat(180));
       await page.evaluate(()=>navigator.locks.request(draftPrefix,()=>{}));
     }
-    await inspect('daily','#approvedPanel .box');
+    await inspect('daily','#approvedPanel .recordCard');
     if(await page.locator('#retryDraft').isVisible()) issues.push({width,view:'unexpected retry'});
     await nav('전체 업무');
     await inspect('tasks','#workspaceTasks .name');
     await nav('KPI 관리');
-    await inspect('kpi','.kpiCard');
+    await inspect('kpi','.taskCard');
+    await page.getByText('KPI별로 보기').click();
+    await inspect('kpiLanes','.kpiCard');
+    await page.locator('.kpiCard .link').first().click();
+    await inspect('kpiDetail','#kpiTasks .name');
+    await page.locator('#kpiTasks .name').first().click();
+    await inspect('taskDetail','.timeline, #taskRecords .muted');
+    await nav('KPI 관리');
+    await page.getByText('합쳐서 보기').click();
+    await nav('기간별 이력');
+    await inspect('history','#periodRecords');
     await nav('분석 탐색');
     await inspect('search','.recordChoice');
     if(await page.locator('main').getByLabel('시작일',{exact:true}).count()!==1) issues.push({width,view:'date label'});
@@ -101,7 +111,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     await inspect('favorites','#workspaceTasks h2');
     await nav('임시 저장');
     await inspect('drafts','#draftRows');
-    await page.locator('#draftRows button').first().click();
+    await page.locator('#draftRows').getByText('이어서 작성').first().click();
     assert.match(await page.locator('.entry textarea').first().inputValue(),/RF 전압/);
     await nav('설정');
     await inspect('settings','#backupList .note');
@@ -109,7 +119,7 @@ with sqlite3.connect(sys.argv[1]) as db:
     await inspect('log','#activityLog details');
     await page.keyboard.press('Escape');
     await page.goto(new URL('account',url).href);
-    await inspect('accounts','section:nth-child(2) summary');
+    await inspect('accounts','.member summary');
     const directory=page.locator('#directoryQuery');
     if(await directory.count()){
       await directory.fill('user50');

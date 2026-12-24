@@ -47,3 +47,16 @@ class ConditionTests(unittest.TestCase):
                            (3, [self.a, dict(self.b, Step="19")])]:
             result = record_conditions(dict(mode=mode, condition_sets=sets))
             self.assertEqual(result["condition_sets"], sets)
+
+    def test_several_targets_keep_order_and_must_differ(self):
+        units = [dict(self.a, 호기=unit) for unit in ("E1", "E2", "E3")]
+        result = record_conditions(dict(mode=1, condition_sets=units))
+        self.assertEqual(result["conditions"]["호기"], "E1 / E2 / E3")
+        save_workspace_records(self.db, [dict(self.row, mode=1, condition_sets=units)])
+        self.assertEqual(len(self.query(unit="e3, e1")), 1)
+        for extra in (dict(units[0]), dict(units[0], 호기="e2"), dict(units[0], 호기=""),
+                      dict(units[0], 호기="E4", Recipe="Z")):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                record_conditions(dict(mode=1, condition_sets=units + [extra]))
+        with self.assertRaises(ValueError):
+            record_conditions(dict(mode=1, condition_sets=[dict(self.a, 호기=str(i)) for i in range(9)]))

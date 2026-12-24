@@ -7,12 +7,13 @@ function appendPages(panel, rows, renderRows, size = 100, remote = null) {
   }
   const count = Math.ceil(total / size);
   const controls = document.createElement('div');
-  controls.className = 'row sp pageControls';
+  controls.className = 'row pageControls';
   controls.innerHTML = '<button class="btn" data-first>처음</button><button class="btn" data-prev>이전</button>' +
     '<label><input type="number" aria-label="페이지 번호" min="1" max="' + count + '"> / ' + count + '쪽</label>' +
     '<button class="btn" data-next>다음</button><button class="btn" data-last>마지막</button>' +
     '<small role="status"></small>';
   const body = document.createElement('div');
+  body.className = 'pageBody';
   panel.append(controls,body);
   const input = controls.querySelector('input');
   const [first,prev,next,last] = controls.querySelectorAll('button');

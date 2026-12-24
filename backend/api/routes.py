@@ -7,6 +7,7 @@ from urllib.parse import parse_qs
 from backend.migration import patterns
 from backend.admin.accounts import require
 from backend.admin.activity_log import activity_page
+from backend.daily.export import export
 from backend.database.store import (
     upload, decide, preview, resplit, dump,
     workspace_history, workspace_record_versions, list_kpis, list_workspace_tasks,
@@ -16,7 +17,8 @@ from backend.database.store import (
 
 def authorize(action, user):
     if action in ("upload","split","save","jobs","patterns","data","daily","report","directory",
-                  "backups","backup-preview","backup-restore","activity-log"):
+                  "backups","backup-preview","backup-restore","activity-log",
+                  "import-pending","export"):
         require(user["role"] == "관리자")
 
 
@@ -40,6 +42,19 @@ def read_api(action, path, user, db, accounts, backups, schedule):
         result = management_history(db, query["kind"][0], query["id"][0])
     elif action == "workspace-tasks":
         result = list_workspace_tasks(db)
+    elif action == "people":
+        require(user["role"] != "조회자")
+        no = parse_qs(path.query).get("kpi", [""])[0]
+        if no:
+            accounts.visible(user, "kpi", no)
+            area = db.execute("SELECT area FROM kpi WHERE no=?", (no,)).fetchone()[0]
+        else:
+            area = parse_qs(path.query)["area"][0]
+            require(user["area"] in ("*", area))
+        result = [{key: person[key] for key in ("id","name")} for person in accounts.candidates(area)
+                  if person["id"] != user["id"]]
+    elif action == "import-pending":
+        result = dict(pending=db.execute("SELECT COUNT(*) FROM fragment WHERE decision='대기'").fetchone()[0])
     elif action == "jobs":
         result = [
             dict(r)
@@ -76,6 +91,8 @@ def read_api(action, path, user, db, accounts, backups, schedule):
 
 
 def write_api(action, body, content_type, user, db, accounts, backups, search):
+    if action == "export":
+        return export(db, user, json.loads(body))
     if action == "activity-log":
         result = activity_page(db,user,json.loads(body))
     elif action == "history-page":

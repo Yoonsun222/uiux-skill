@@ -1,45 +1,41 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DeepFlow · Daily 이관</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#1a2f47;font:14px/1.55 'Malgun Gothic','Noto Sans CJK KR',sans-serif}header,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#152b45;color:white;padding:14px 2%}header strong{font:bold 23px Arial;letter-spacing:-1px}header b{color:#62e0c2}header input{width:130px}main{margin:18px 2%}input,textarea,button,select{font:inherit;color:inherit;background:white;border:1px solid #cbd7e2;border-radius:7px;padding:7px 10px;min-width:0}input,textarea{width:100%}input[type=checkbox]{width:auto}textarea{resize:vertical}button,summary{cursor:pointer;font-weight:bold}button:hover{border-color:#119079}button:disabled{opacity:.6}button.go{color:white;background:#087760;border-color:#087760}header button{background:#243f5e;border-color:#49627d}h2{font-size:17px;margin:0 0 13px}h3{font-size:14px;margin:12px 0 4px}section,article{background:white;border:1px solid #dce4ec;border-radius:12px;padding:16px}section{margin:13px 0}#grid{display:grid;grid-template-columns:23% 34% 1fr;gap:14px}article{min-width:0;max-height:calc(100vh - 202px);overflow:auto}small,.muted{font-size:13px;color:#60778d}.tag{color:#087760;background:#e4f6f0;padding:3px 8px;border-radius:5px;font-size:12px;font-weight:bold}.alert{color:#965000;background:#fff4dd;padding:7px;border-radius:6px;overflow-wrap:anywhere}.item{display:block;width:100%;text-align:left;padding:11px;border:0;border-radius:0;border-bottom:1px solid #e3eaf1;overflow-wrap:anywhere}.active{background:#e8f5f2;border-left:3px solid #08846d}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#f4f7fa;padding:10px;border-radius:7px;margin:6px 0}.good{background:#e9f8f3;color:#076c5b}label{display:block;font-weight:bold;margin:7px 0}label input,label textarea{display:block;margin:4px 0;font-weight:normal}label input[type=checkbox]{display:inline}.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}footer{position:sticky;bottom:-16px;background:white;border-top:1px solid #dae4eb;padding:12px 0}#err{position:fixed;bottom:14px;left:3%;background:#9a3426;color:white;padding:13px;max-width:680px;border-radius:6px;z-index:3}#err:empty{display:none}hr{border:0;border-top:1px solid #e1e8ee}details{margin:6px 0}select{max-width:300px}summary{color:#076c5b}#saved article{margin:10px auto;max-width:980px}#notice{max-height:90px;overflow:auto}.grow{flex:1}@media(max-width:950px){#grid{grid-template-columns:1fr}article{max-height:none}#nav{max-height:260px}}
-@media(min-width:960px){
-  body{background:#f6f7fc;color:#1d223b}
-  header{background:white;color:#273250;border-bottom:1px solid #dfe4ef}
-  header strong,header b,#workspaceHome{color:#5145ce}
-  #workspaceHome{font-weight:600;padding-right:12px;border-right:1px solid #dfe4ef}
-  header button{background:#f5f4ff;color:#4135ac;border-color:#dcd9fd}
-  #user{color:#242c49;background:#f5f7fc;border-color:#dfe4ef;font-weight:600}
-  button.go{background:#5145ce;border-color:#5145ce}
-  button:hover{border-color:#6559dd}
-  button.go:hover{background:#4035b2}
-  .active{border-color:#5145ce;background:#efedff}
-  .tag{background:#efedff;color:#4338b4}
-  :is(input,textarea,button,select,a,summary):focus-visible{outline:3px solid #7669e5;outline-offset:2px}
-  #edit{scroll-padding-bottom:84px}
-  #edit footer{box-shadow:0 -5px 12px #27325008}
-}
-</style>
-<header><a id="workspaceHome" hidden href="workspace">홈으로</a><strong><b>≋</b> DeepFlow</strong>　Daily 이관 <span class="grow"></span><button onclick="openUpload()">＋ Excel 가져오기</button><button onclick="back()">원문 검토</button><button onclick="analyze()">패턴 분석</button><button onclick="database()">저장된 DB</button>　검토자<input aria-label="검토자" id="user" placeholder="이름 입력"></header>
-<main>
-<section id="up" hidden><h2>새 이관 작업</h2><p>한 파일에 KPI와 업무 시트가 있으면 왼쪽에 파일 하나만 올리세요. 오른쪽 파일을 선택하면 해당 원장을 우선합니다.</p><form id="load">
+<link rel="stylesheet" href="styles/system.css">
+<link rel="stylesheet" href="styles/documents.css">
+<div hidden id="veil" onclick="menu()"></div><aside></aside><div class="shell">
+<header class="topbar"><div class="flex grow"><button class="mobile" id="menuButton" title="메뉴" onclick="menu()"></button><strong>자료 가져오기</strong><span class="chip line hide">Excel Daily 이관</span></div>
+<div class="flex"><label class="reviewer">검토자 <input aria-label="검토자" id="user" placeholder="이름 입력"></label><a class="btn" id="workspaceHome" hidden href="workspace">홈으로</a></div></header>
+<main class="importer"><div class="strip"><div class="stack tightStack"><div><h1>Excel Daily 이관</h1><small>원문을 대조해 승인한 활동만 팀 이력에 저장합니다. 승인 전 후보는 검색 결과에 나타나지 않습니다.</small></div>
+<nav class="steps" aria-label="이관 단계"><button data-step="up" onclick="openUpload()"><b>01</b><span>파일 및 열 매핑<small>Excel 선택 · 연도 확인</small></span></button><button data-step="work" onclick="back()"><b>02</b><span>원문 대조 · 보류 검토<small>조각별 승인 · 보류 · 제외</small></span></button><button data-step="report" onclick="analyze()"><b>03</b><span>패턴 분석<small>반복 · 누락 후보 확인</small></span></button><button data-step="saved" onclick="database()"><b>04</b><span>반영 결과<small>저장된 확정 활동</small></span></button></nav></div></div>
+<section id="up" class="panel stack tightStack" hidden><h2>새 이관 작업</h2><p>한 파일에 KPI와 업무 시트가 있으면 왼쪽에 파일 하나만 올리세요. 오른쪽 파일을 선택하면 해당 원장을 우선합니다.</p><form id="load" class="stack tightStack">
 <div class="cols"><label>Daily Excel (KPI 시트 포함)<input type="file" name="daily" accept=".xlsx,.xlsm" required></label><label>별도 KPI 파일이 있을 때만 선택<input type="file" name="master" accept=".xlsx,.xlsm"></label></div>
 <h3>여러 해가 섞인 파일 · 연도 후보 탐색</h3><div class="cols"><label>시작 연도<input name="fromyear" type="number" min="1900" placeholder="기본 2000"></label><label>종료 연도<input name="toyear" type="number" placeholder="기본 올해"></label></div><small>12월과 1월의 순서 및 요일을 대조합니다. 연도를 모르면 두 칸 모두 비워 두세요.</small><label>한 해만 있는 파일 · 연도 직접 지정<input name="year" type="number" min="1900" max="9999" placeholder="예: 2026 · 여러 해가 섞여 있으면 비워 두세요"></label>
 <details><summary>열 지정 및 연도 설정</summary><p>기본은 자동 감지예요. 표가 다르면 README의 양식을 참고해 아래에 JSON을 입력하세요.</p><textarea name="cfg" rows="3" placeholder='{"sheets":{"장비A":{"day":"A","text":"B","no":"C","first":6}}}'></textarea></details>
-<button class="go" id="submit">후보 추출</button>　<small>원본 사본과 대기 후보는 로컬 DB에 저장됩니다. 업무 이력은 승인 후 반영됩니다.</small></form></section>
-<section id="report" hidden></section><div id="work" hidden><section><div class="row"><select id="jobs" onchange="refresh()"></select><strong id="counts" class="grow"></strong><select id="filter" onchange="showList(true)"><option>대기</option><option>전체</option><option>확인 필요</option><option>보류</option><option>신규</option><option>정정</option><option>제외</option></select></div><div id="limit"></div><div id="notice"></div></section>
-<div id="grid"><article id="nav"><h2>업무 후보</h2><input placeholder="시트 · 제목 · KPI 번호" id="query" oninput="showList(true)"><div id="list"></div></article><article id="source"></article><article id="edit"></article></div></div>
-<div id="saved" hidden></div><div id="err" onclick="this.textContent=''"></div>
-</main>
+<div class="row"><button class="pri" id="submit">후보 추출</button><small>원본 사본과 대기 후보는 로컬 DB에 저장됩니다. 업무 이력은 승인 후 반영됩니다.</small></div></form></section>
+<section id="report" class="panel" hidden></section><div id="work" class="stack tightStack" hidden><section class="panel"><div class="row"><select id="jobs" onchange="refresh()"></select><strong id="counts" class="grow"></strong><select id="filter" onchange="showList(true)"><option>대기</option><option>전체</option><option>확인 필요</option><option>보류</option><option>신규</option><option>정정</option><option>제외</option></select></div><div id="limit"></div><div id="notice"></div></section>
+<div id="grid"><article id="nav" class="panel"><h2>업무 후보</h2><input placeholder="시트 · 제목 · KPI 번호" id="query" oninput="showList(true)"><div id="list"></div></article><article id="source" class="panel"></article><article id="edit" class="panel"></article></div></div>
+<div id="saved" hidden></div><div id="err" role="alert" onclick="this.textContent=''"></div>
+</main></div>
+<script src="core/shell.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 let data,sel,filtered
+document.querySelector('aside').innerHTML=shellAside(window.dfSession?.user,7,{linked:true})
+$('menuButton').innerHTML=ic('menu')
+function menu(){document.querySelector('aside').classList.toggle('open');$('veil').toggleAttribute('hidden')}
+// The visible section decides the current step, whichever function opened it.
+function showStep(){
+ const open=['report','saved','up','work'].find(id=>!$(id).hidden)
+ document.querySelectorAll('[data-step]').forEach(b=>{b.classList.toggle('on',b.dataset.step===open);b.toggleAttribute('aria-current',b.dataset.step===open)})
+}
+new MutationObserver(showStep).observe(document.querySelector('main'),{subtree:true,attributes:true,attributeFilter:['hidden']})
 function error(e){$('err').textContent=e.message||String(e);setTimeout(()=>$('err').textContent='',8000)}
 window.onunhandledrejection=e=>error(e.reason)
 async function api(path,body){
  const r=await fetch(path,body?{method:'POST',body:body instanceof FormData?body:JSON.stringify(body)}:{})
  const x=await r.json();if(!r.ok)throw Error(x.error);return x
 }
-function openUpload(){$('up').hidden=!$('up').hidden}
+function openUpload(){$('report').hidden=$('saved').hidden=$('work').hidden=true;$('up').hidden=false}
 let chosen=null
 function clearGroup(){chosen=null;$('limit').innerHTML='';if(data)showList(true)}
 async function analyze(){
@@ -47,12 +43,12 @@ async function analyze(){
  const b=data.batch, report=await api('patterns?b='+b)
  $('up').hidden=$('work').hidden=$('saved').hidden=true
  const panel=$('report');panel.hidden=false
- panel.innerHTML='<style>'+report.css+'</style><div class="row"><span class="tag">'+esc(data.filename)+'</span><span class="grow"></span><a download="DeepFlow_patterns_'+b+'.html" href="report?b='+b+'">요약 HTML 저장</a><button onclick="back()">검토로 돌아가기</button></div>'+report.view
+ panel.innerHTML='<style>'+report.css+'</style><div class="row"><span class="chip blue">'+esc(data.filename)+'</span><span class="grow"></span><a download="DeepFlow_patterns_'+b+'.html" href="report?b='+b+'">요약 HTML 저장</a><button class="btn" onclick="back()">검토로 돌아가기</button></div>'+report.view
  panel.querySelectorAll('.plink').forEach(button=>button.onclick=()=>{
   const d=button.dataset
   chosen=new Set(report.sets[Number(d.sid)][d.type][d.code])
   $('filter').value='전체';$('query').value=''
-  $('limit').innerHTML='<span class="tag">패턴에서 선택한 '+chosen.size+'건</span> <button onclick="clearGroup()">선택 해제</button>'
+  $('limit').innerHTML='<span class="chip blue">패턴에서 선택한 '+chosen.size+'건</span> <button class="btn compact" onclick="clearGroup()">선택 해제</button>'
   back();showList(true);$('nav').scrollTop=0;window.scrollTo(0,0)
  })
 }
@@ -74,7 +70,7 @@ async function init(id){const jobs=await api('jobs');$('jobs').innerHTML=jobs.ma
 async function refresh(prefer){
  chosen=null;$('limit').innerHTML=''
  data=await api('data?b='+$('jobs').value);back()
- $('notice').innerHTML=data.warnings.length?'<div class="alert">'+data.warnings.map(esc).join('<br>')+'</div>':''
+ $('notice').innerHTML=data.warnings.length?'<div class="notice">'+data.warnings.map(esc).join('<br>')+'</div>':''
  $('counts').textContent='KPI '+Object.keys(data.registry).length+'건　·　활동 후보 '+data.rows.length+'조각　 '+['대기','보류','신규','정정','제외'].map(k=>k+' '+data.rows.filter(r=>r.decision==k).length).join('  ·  ')
  sel=prefer;showList(false)
 }
@@ -87,16 +83,16 @@ function showList(reset){
 }
 function render(r){
  const src=$('source'),ed=$('edit');src.scrollTop=ed.scrollTop=0
- if(!r){src.innerHTML='<h2>검토할 후보 없음</h2>필터와 열 설정을 확인하세요.';ed.innerHTML='<button onclick="analyze()">패턴 분석</button><button onclick="database()">저장된 DB 열기</button>';return}
+ if(!r){src.innerHTML='<h2>검토할 후보 없음</h2>필터와 열 설정을 확인하세요.';ed.innerHTML='<div class="row"><button class="btn" onclick="analyze()">패턴 분석</button><button class="btn" onclick="database()">저장된 DB 열기</button></div>';return}
  let info=data.registry[r.no]
- src.innerHTML='<h2>원문 대조　<span class="tag">'+esc(r.sheet+'!'+r.cell+' · '+r.part)+'</span></h2><small>'+esc(r.date_cell+' 업무일 '+r.source_date+' / 원본 KPI No. 열 '+(r.source_no||'없음'))+'</small><p>'+esc([r.classification && '분류 '+r.classification,r.explicit_no && '대제목 번호 '+r.explicit_no].filter(Boolean).join(' · '))+'</p><p>'+esc(info?.title||'KPI 수동 연결 또는 일반 업무 여부 확인')+(info?'<br><small>'+esc([info.source,info.sheet,info.start,info.end,info.result].filter(Boolean).join(' · '))+'</small>':'')+'</p>'+(r.flags.length?'<div class="alert">'+r.flags.map(esc).join(' · ')+'</div>':'')+'<pre>'+esc(r.fragment)+'</pre><details><summary>셀 전체 보기 · 분리 다시 지정</summary><pre>'+esc(r.raw.split('\n').map((s,i)=>(i+1)+'  '+s).join('\n'))+'</pre><input id="starts" placeholder="새 업무 시작 줄 번호 (예 5,9)"><button onclick="splitCell()">다시 나누기</button><small> 빈칸은 하나로 합치기</small></details><hr><h3>직전 후보와 비교</h3><small>'+esc(r.previous||'같은 제목의 이전 후보 없음')+'</small>'+[['조건 차이',r.diff],['상태 변화',r.changes],['반복 후보',r.repeat],['누락 후보',r.removed]].map(([k,v])=>v.length?'<h3>'+k+'</h3><pre class="good">'+v.map(esc).join('<br>')+'</pre>':'').join('')+(r.monitor?'<small>반복 점검은 날짜별 수행 후보로 보존합니다.</small>':'')
+ src.innerHTML='<h2>원문 대조　<span class="chip blue">'+esc(r.sheet+'!'+r.cell+' · '+r.part)+'</span></h2><small>'+esc(r.date_cell+' 업무일 '+r.source_date+' / 원본 KPI No. 열 '+(r.source_no||'없음'))+'</small><p>'+esc([r.classification && '분류 '+r.classification,r.explicit_no && '대제목 번호 '+r.explicit_no].filter(Boolean).join(' · '))+'</p><p>'+esc(info?.title||'KPI 수동 연결 또는 일반 업무 여부 확인')+(info?'<br><small>'+esc([info.source,info.sheet,info.start,info.end,info.result].filter(Boolean).join(' · '))+'</small>':'')+'</p>'+(r.flags.length?'<div class="notice">'+r.flags.map(esc).join(' · ')+'</div>':'')+'<pre>'+esc(r.fragment)+'</pre><details><summary>셀 전체 보기 · 분리 다시 지정</summary><pre>'+esc(r.raw.split('\n').map((s,i)=>(i+1)+'  '+s).join('\n'))+'</pre><input id="starts" placeholder="새 업무 시작 줄 번호 (예 5,9)"><button class="btn" onclick="splitCell()">다시 나누기</button><small> 빈칸은 하나로 합치기</small></details><hr><h3>직전 후보와 비교</h3><small>'+esc(r.previous||'같은 제목의 이전 후보 없음')+'</small>'+[['조건 차이',r.diff],['상태 변화',r.changes],['반복 후보',r.repeat],['누락 후보',r.removed]].map(([k,v])=>v.length?'<h3>'+k+'</h3><pre class="good">'+v.map(esc).join('<br>')+'</pre>':'').join('')+(r.monitor?'<small>반복 점검은 날짜별 수행 후보로 보존합니다.</small>':'')
  if(!['대기','보류'].includes(r.decision)){ed.innerHTML='<h2>'+esc(r.decision)+' 처리 완료</h2>확정값은 저장된 DB에서 확인하세요.';return}
  const f=(k,name,n=0)=>'<label>'+name+(n?'<textarea id="f_'+k+'" rows="'+n+'">'+esc(r[k])+'</textarea>':'<input id="f_'+k+'" value="'+esc(r[k])+'">')+'</label>'
  const dates=r.date_candidates||[]
- const dateBox=r.year_basis?'<section><b>업무일 후보</b><p class="muted">'+esc(r.year_basis)+'</p>'+(dates.length?'<select id="datepick" onchange="pickDate(this)"><option value="">날짜 선택 ('+dates.length+'개)</option>'+dates.map(d=>'<option value="'+esc(d)+'">'+esc(d)+(r.in_period?.includes(d)?' · KPI 기간 내':'')+'</option>').join('')+'</select>':'후보 없음')+(r.year_conflict?' <small>원문 확인 후 사유 필수</small>':'')+'</section>':''
+ const dateBox=r.year_basis?'<section class="box"><b>업무일 후보</b><p class="muted">'+esc(r.year_basis)+'</p>'+(dates.length?'<select id="datepick" onchange="pickDate(this)"><option value="">날짜 선택 ('+dates.length+'개)</option>'+dates.map(d=>'<option value="'+esc(d)+'">'+esc(d)+(r.in_period?.includes(d)?' · KPI 기간 내':'')+'</option>').join('')+'</select>':'후보 없음')+(r.year_conflict?' <small>원문 확인 후 사유 필수</small>':'')+'</section>':''
  const personInfo=(r.person_notes||[]).map(esc).join('<br>')
- const assist='<div class="cols">'+f('owner','담당자 · 여러 명은 쉼표 구분')+f('author','원작성자')+'</div>'+(personInfo?'<div class="muted">'+personInfo+'</div>':'')+(r.name_hints?.length?'<button id="usePeople" type="button">괄호 후보를 담당자로 적용</button>':'')
- ed.innerHTML='<h2>반영할 활동　<small>검토 후 수정 가능</small></h2>'+dateBox+'<div class="cols">'+f('date','업무일')+f('no','주 KPI No. (수동 입력)')+'</div><small>번호는 검토 후 직접 연결하고 사유를 입력하세요.</small>'+'<label>관련 KPI 번호 (선택)<input id="related" placeholder="여러 개라면 쉼표로 구분"></label>'+f('title','Task 이름')+'<small>'+esc(r.title_basis||'제목을 원문에서 확인해 주세요')+'</small>'+assist+'<label><input type="checkbox" id="etc"> KPI 없는 일반 업무</label>'+f('body','수행 내용',2)+'<details open><summary>분석 조건 · 여러 값은 쉼표로 구분</summary><div class="cols">'+[...new Set([...Object.keys(r.conditions),'Recipe','Step','Sensor','호기','PM','데이터기간','현상','방법'])].map(k=>'<label>'+esc(k)+'<input data-cond="'+esc(k)+'" value="'+esc(r.conditions[k])+'"></label>').join('')+'</div></details>'+f('next','다음 할 일')+'<details><summary>관찰 · 결과 · 정정</summary>'+f('observation','관찰')+f('result','결과')+'<label>정정할 활동 ID<input id="target"></label><label>현재 버전<input id="base"></label><label><input type="checkbox" id="distinct">같은 날짜·내용이지만 별도 수행임</label><button onclick="commitRow(1)">기존 활동 정정</button></details><input id="reason" placeholder="보류·제외·정정·번호/날짜 변경 사유"><footer><button onclick="commitRow(2)">제외</button><button onclick="commitRow(3)">보류</button><span class="grow"></span><button class="go" onclick="commitRow(0)">신규 승인 →</button></footer>'
+ const assist='<div class="cols">'+f('owner','담당자 · 여러 명은 쉼표 구분')+f('author','원작성자')+'</div>'+(personInfo?'<div class="muted">'+personInfo+'</div>':'')+(r.name_hints?.length?'<button class="btn" id="usePeople" type="button">괄호 후보를 담당자로 적용</button>':'')
+ ed.innerHTML='<h2>반영할 활동　<small>검토 후 수정 가능</small></h2>'+dateBox+'<div class="cols">'+f('date','업무일')+f('no','주 KPI No. (수동 입력)')+'</div><small>번호는 검토 후 직접 연결하고 사유를 입력하세요.</small>'+'<label>관련 KPI 번호 (선택)<input id="related" placeholder="여러 개라면 쉼표로 구분"></label>'+f('title','Task 이름')+'<small>'+esc(r.title_basis||'제목을 원문에서 확인해 주세요')+'</small>'+assist+'<label><input type="checkbox" id="etc"> KPI 없는 일반 업무</label>'+f('body','수행 내용',2)+'<details open><summary>분석 조건 · 여러 값은 쉼표로 구분</summary><div class="cols">'+[...new Set([...Object.keys(r.conditions),'Recipe','Step','Sensor','호기','PM','데이터기간','현상','방법'])].map(k=>'<label>'+esc(k)+'<input data-cond="'+esc(k)+'" value="'+esc(r.conditions[k])+'"></label>').join('')+'</div></details>'+f('next','다음 할 일')+'<details><summary>관찰 · 결과 · 정정</summary>'+f('observation','관찰')+f('result','결과')+'<label>정정할 활동 ID<input id="target"></label><label>현재 버전<input id="base"></label><label><input type="checkbox" id="distinct">같은 날짜·내용이지만 별도 수행임</label><button class="btn" onclick="commitRow(1)">기존 활동 정정</button></details><input id="reason" placeholder="보류·제외·정정·번호/날짜 변경 사유"><footer><button class="btn danger" onclick="commitRow(2)">제외</button><button class="btn" onclick="commitRow(3)">보류</button><span class="grow"></span><button class="pri" onclick="commitRow(0)">신규 승인 →</button></footer>'
  if($('usePeople'))$('usePeople').onclick=()=>{
   const field=$('f_owner'), title=$('f_title')
   field.value=[...new Set(field.value.split(/[,·]/).map(x=>x.trim()).filter(Boolean).concat(r.name_hints))].join(', ')
@@ -114,7 +110,7 @@ async function commitRow(i){
 }
 async function database(){$('report').hidden=true;
  let rows=await api('daily');$('work').hidden=$('up').hidden=true;$('saved').hidden=false
- $('saved').innerHTML='<h2>확정된 전체 활동 '+rows.length+'건</h2><input id="search" placeholder="확정된 기록 검색">'+rows.map(r=>'<article><span class="tag">ID '+r.activity_id+' · v'+r.version+'</span>　'+esc(r.work_date+'　'+r.area+'　#'+(r.kpi_no||'ETC')+(r.related_kpis?' · 관련 '+r.related_kpis:''))+'<h2>'+esc(r.task)+'</h2><pre>'+esc(r.body)+'</pre><p>'+esc('담당자 '+(r.owners||'미기록')+' · 작성자 '+(r.author||'미기록'))+'</p><small>'+esc(r.conditions)+'</small><p>'+esc([r.observation,r.result,r.next_action].filter(Boolean).join(' · '))+'</p><small>'+esc('배치 '+r.batch_id+' · '+r.sheet+'!'+r.cell+' · 검토 '+r.reviewer)+'</small></article>').join('')
+ $('saved').innerHTML='<h2>확정된 전체 활동 '+rows.length+'건</h2><input id="search" placeholder="확정된 기록 검색">'+rows.map(r=>'<article class="panel"><span class="chip blue">ID '+r.activity_id+' · v'+r.version+'</span>　'+esc(r.work_date+'　'+r.area+'　#'+(r.kpi_no||'ETC')+(r.related_kpis?' · 관련 '+r.related_kpis:''))+'<h2>'+esc(r.task)+'</h2><pre>'+esc(r.body)+'</pre><p>'+esc('담당자 '+(r.owners||'미기록')+' · 작성자 '+(r.author||'미기록'))+'</p><small>'+esc(r.conditions)+'</small><p>'+esc([r.observation,r.result,r.next_action].filter(Boolean).join(' · '))+'</p><small>'+esc('배치 '+r.batch_id+' · '+r.sheet+'!'+r.cell+' · 검토 '+r.reviewer)+'</small></article>').join('')
  $('search').oninput=e=>document.querySelectorAll('#saved article').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(e.target.value.toLowerCase()))
 }
 if (new URLSearchParams(location.search).get("from") === "workspace") document.getElementById("workspaceHome").hidden = false

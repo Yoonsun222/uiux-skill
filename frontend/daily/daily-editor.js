@@ -1,61 +1,215 @@
-let temp,
-  prior,
-  editing = false
-function configure(id) {
-  editing = true
-  temp = clone(draft(id))
-  if (temp.c) {
-    for (const side of ['a','b']) temp.c[side] = fields.map((key,i)=>temp.c[side][i] || '')
-  }
-  prior = !temp.taskId && L.find((o) => o.t === temp.t && o.d <= temp.d && o.c)
-  config()
+// The condition panel is the same on a Daily card and in the full-page editor.
+const wideConditions = new Set()
+const parkedConditions = new Map()
+
+function conditionSwitch(o) {
+  return `<button class="switch" role="switch" aria-checked="${!!o.c}" aria-label="분석 조건 입력" onclick="toggleConditions('${o.id}')"><i></i></button>`
 }
-function config() {
-  let o = temp,
-    c = o.c
-  modal(
-    '상세 설정 · ' + esc(draftTaskName(o)),
-    `<div class="between top"><h3>분석 조건</h3><div class="row">${prior ? B('이전 조건 가져오기', 'temp.c=clone(prior.c);config()', 'btn') : ''}${B(c ? '조건 제거' : '조건 추가', c ? 'temp.c=null;config()' : "temp.c={mode:0,a:Array(fields.length).fill(''),b:Array(fields.length).fill('')};config()", 'btn')}</div></div>` +
-      (defaultsForTask(dailyTask(o)) ? '<p class="muted sp">이 일지에서 바꾼 조건은 업무와 다른 일지에 영향을 주지 않습니다.</p>'+
-        B('업무 기본값 다시 적용','temp.c=defaultsForTask(dailyTask(temp));config()','link') : '') +
-      (c ? conditionTable(c) : empty('조건 없이도 기록할 수 있어요.')) +
-      ['method', 'memo', 'members', 'url']
-        .map(
-          (k, i) =>
-            `<label class="sp">${['분석 방법', '결론 및 메모', '참여자', '근거 자료 경로 또는 URL'][i]}<input value="${esc(o[k])}" oninput="temp.${k}=this.value"></label>`,
-        )
-        .join(''),
-    '<small>적용 전에는 원래 초안이 유지됩니다.</small>' + B('초안에 적용', 'applyConfig()', 'pri'),
-  )
+
+function blankConditions() {
+  return { mode: 0, a: fields.map(() => ''), b: fields.map(() => '') }
 }
-function field(k, i) {
-  return `<input aria-label="${fields[i]} ${k}" style="width:100%;padding:6px" value="${esc(temp.c[k][i])}" oninput="temp.c.${k}[${i}]=this.value.trim();syncC()">`
-}
-function syncC() {
-  let c = temp.c
-  c.a.forEach((v, i) => {
-    if (!canCompare(c.mode, i)) c.b[i] = v
-  })
-  $('#summary').textContent = conditionText(c)
-}
-function applyConfig() {
-  let c = temp.c
-  if (c) {
-    syncC()
-    if (
-      (c.mode && c.a.some((v,i)=>v !== c.b[i] && (!v || !c.b[i]))) ||
-      (c.mode && c.a.every((v, i) => v.toLowerCase() === c.b[i].toLowerCase()))
-    )
-      return ($('#err').textContent = '비교할 항목에 서로 다른 대상 A와 B 값을 입력하세요.')
-  }
-  if (c && !c.a.some(Boolean)) temp.c=null
-  editing = false
-  Object.assign(draft(temp.id), temp)
+
+function toggleConditions(id) {
+  const row = draft(id)
+  if (row.c) {
+    parkedConditions.set(id, row.c)
+    row.c = null
+  } else row.c = parkedConditions.get(id) || defaultsForTask(dailyTask(row)) || blankConditions()
   save()
-  dlg.close()
+  render()
+  $('#r' + id).querySelector('.switch').focus({ preventScroll: true })
+}
+
+function setConditions(id, value) {
+  draft(id).c = value
+  save()
   render()
 }
 
-function conditionTable(c) {
-  return `<div class="box">${seg(modes, c.mode, 'temp.c.mode=@;temp.c.b=[...temp.c.a];config()', 'row')}<div class="scroll sp"><table><tr><th>항목</th><th>대상 A</th>${c.mode ? '<th>대상 B</th>' : ''}</tr>${fields.map((n, i) => `<tr><th>${n}</th><td>${field('a', i)}</td>${c.mode ? '<td>' + (canCompare(c.mode, i) ? field('b', i) : '<small>동일</small>') + '</td>' : ''}</tr>`).join('')}</table></div><small id="summary">${esc(conditionText(c))}</small></div>`
+function resetConditions(id) {
+  const values = defaultsForTask(dailyTask(draft(id)))
+  if (!values) return msg('이 업무에 등록된 기본 조건이 없어요.')
+  setConditions(id, values)
+}
+
+function setConditionMode(id, mode) {
+  const c = draft(id).c
+  setConditions(id, { mode, a: [...c.a], b: [...c.a] })
+}
+
+function setCondition(id, side, index, value) {
+  const c = draft(id).c
+  const targets = [c.a, c.b, ...(c.more || [])]
+  for (const values of targets) fields.forEach((_, i) => (values[i] ||= ''))
+  targets[side][index] = value.trim()
+  for (const values of targets.slice(1)) c.a.forEach((v, i) => {
+    if (!canCompare(c.mode, i)) values[i] = v
+  })
+  save()
+  const root = $('#r' + id)
+  root.querySelector('.dailyConditions').textContent = conditionText(c)
+  root.querySelectorAll('[data-condition-state]').forEach((cell) => (cell.innerHTML = compareState(c, +cell.dataset.conditionState)))
+  root.querySelectorAll('[data-same]').forEach((cell) => (cell.textContent = c.a[cell.dataset.same] || '—'))
+  root.querySelectorAll('.conditionTable [data-side]').forEach((input) =>
+    input.classList.toggle('diff', targets[input.dataset.side][input.dataset.index] !== c.a[input.dataset.index]))
+}
+
+// A copied target starts from the last one, so only the differing cells need typing.
+function addTarget(id) {
+  const c = draft(id).c
+  if (conditionTargets(c).length >= maxTargets) return msg('비교 대상은 ' + maxTargets + '개까지 추가할 수 있어요.')
+  setConditions(id, { ...c, more: [...(c.more || []), [...conditionTargets(c).at(-1)]] })
+  $('#r' + id).querySelector('.conditionTable tr:last-child input').focus({ preventScroll: true })
+}
+
+function removeTarget(id, index) {
+  const c = draft(id).c
+  const [a, b, ...more] = conditionTargets(c).filter((_, i) => i !== index)
+  setConditions(id, { mode: c.mode, a, b, ...(more.length ? { more } : {}) })
+}
+
+function compareState(c, index) {
+  const own = conditionTargets(c)[index]
+  const changed = fields.filter((_, i) => (c.a[i] || '') !== (own[i] || ''))
+  if (!changed.length) return '<span class="muted">기준과 다른 값을 입력하세요.</span>'
+  if (changed.some((name) => !own[fields.indexOf(name)] || !c.a[fields.indexOf(name)])) return '<span class="muted">빈 값을 입력하세요.</span>'
+  const twin = conditionTargets(c).findIndex((values, i) => i < index && !fields.some((_, n) => (values[n] || '').toLowerCase() !== (own[n] || '').toLowerCase()))
+  if (twin >= 0) return '<span class="muted">대상 ' + targetName(twin) + '와 같습니다.</span>'
+  return '<span class="ok">비교 가능 (' + (changed.length === 1 ? changed[0] + '만' : changed.length + '개 항목') + ' 다름)</span>'
+}
+
+function conditionPanel(o) {
+  const c = o.c
+  if (!c) return ''
+  const id = o.id
+  const targets = conditionTargets(c)
+  const wide = wideConditions.has(id) || fields.some((_, i) => i > 4 && targets.some((values) => values[i]))
+  const shown = fields.map((name, i) => [name, i]).filter(([, i]) => wide || i < 5)
+  const input = (values, side, i) =>
+    `<input class="mono ${(values[i] || '') !== (c.a[i] || '') ? 'diff' : ''}" data-side="${side}" data-index="${i}" aria-label="${fields[i]} ${targetName(side).toLowerCase()}" value="${esc(values[i])}" oninput="setCondition('${id}',${side},${i},this.value)">`
+  const row = (values, side) => `<tr><th class="mono ${side ? '' : 'blue'}">${targetName(side)}${side ? '' : ' (기준)'}</th>${shown.map(([, i]) => '<td>' +
+    (!side || canCompare(c.mode, i) ? input(values, side, i) : '<span class="mono muted" data-same="' + i + '">' + esc(c.a[i] || '—') + '</span>') + '</td>').join('')}${side
+    ? `<td><span class="targetState"><span data-condition-state="${side}">${compareState(c, side)}</span>${targets.length > 2 ? I('x', "removeTarget('" + id + "'," + side + ')', '대상 ' + targetName(side) + ' 삭제') : ''}</span></td>`
+    : '<td class="muted">기준 대상</td>'}</tr>`
+  const history = o.taskId || (!connectedWorkspace && o.t >= 0)
+  return `<details class="conditionPanel" open><summary>${ic('down')}<b>분석 조건 비교</b>${chip(c.mode ? '대상 ' + targets.length + '개' : '대상 A만', 'line blue')}<small>눌러서 접기 · 펼치기</small></summary><div class="conditionBody">
+    <div class="between"><div class="row">${seg(modes, c.mode, "setConditionMode('" + id + "',@)")}
+      ${fields.length > 5 && !wide ? B(ic('plus') + '설비 · Layer · 기간 항목', "wideConditions.add('" + id + "');render()", 'btn compact') : ''}</div>
+      <div class="row">${history ? B(ic('clock') + '이전 조건 가져오기', "previousConditions('" + id + "')", 'btn compact') : ''}
+      ${o.taskId ? B(ic('undo') + '업무 기본값 다시 적용', "resetConditions('" + id + "')", 'btn compact') : ''}</div></div>
+    <div class="scroll"><table class="conditionTable"><thead><tr><th>대상</th>${shown.map(([name]) => '<th>' + name + '</th>').join('')}<th>비교 상태</th></tr></thead><tbody>${targets.map(row).join('')}</tbody></table></div>
+    <div class="between"><small>이 일지에서 바꾼 조건은 업무와 다른 일지에 영향을 주지 않습니다.</small>${c.mode && targets.length < maxTargets ? B(ic('plus') + '비교 대상 추가', "addTarget('" + id + "')", 'btn compact') : ''}</div></div></details>`
+}
+
+async function previousConditions(id) {
+  const row = draft(id)
+  let found
+  if (row.taskId) {
+    const task = row.taskId
+    try {
+      const { rows } = await workspaceApi.historyPage({ task })
+      if (draft(id) !== row || row.taskId !== task || ![1, 14].includes(page)) return
+      found = rows.filter((r) => r.work_date <= row.d).map(conditionsFromRecord).find(Boolean)
+    } catch {
+      return msg('이전 조건을 불러오지 못했어요.')
+    }
+  } else found = clone(L.find((r) => r.t === row.t && r.d <= row.d && r.c)?.c || null)
+  if (!found) return msg('이 업무에 조건을 남긴 이전 기록이 없어요.')
+  setConditions(id, found)
+  msg('직전 기록의 조건을 가져왔어요.')
+}
+
+/* Full-page editor for one draft. It edits the same autosaved row. */
+let editingId = ''
+let editorRecords = null
+let editorTab = 0
+
+function openEditor(id) {
+  editingId = id
+  editorTab = 0
+  go(14)
+}
+
+function editorCrumbs() {
+  const row = draft(editingId)
+  const task = row && dailyTask(row)
+  return B(ic('left') + 'Daily로 돌아가기', 'go(1)', 'btn') + '<div class="hide">' +
+    crumbs([['Daily', 'go(1)'], ...(task?.kpi_no ? [['#' + esc(task.kpi_no)]] : []), [row ? esc(draftTaskName(row)) : '활동 작성']]) + '</div>'
+}
+
+function editorPage() {
+  const o = draft(editingId)
+  if (!o) return title('활동 작성') + empty('초안을 찾을 수 없어요. Daily 목록에서 다시 선택하세요.')
+  const id = o.id
+  return `<div class="strip"><div class="editorTop">
+      <label>수행일 (날짜를 바꿔도 업무 유지)<input type="date" value="${o.d}" onchange="if(this.value){update('${id}','d',this.value);date=this.value}"></label>
+      <label>소속 KPI · 업무<span class="fieldGap" data-draft="${id}">${taskSelect(o)}</span></label>
+      <label>참여자<input value="${esc(o.members)}" oninput="update('${id}','members',this.value)"></label></div></div>
+    <div class="split editor" id="r${id}" data-draft="${id}"><div class="stack">
+      <section class="panel"><small>활동 유형</small><div class="row typeButtons">${types.map((name, i) =>
+        `<button class="${i === o.type ? 'pri' : 'btn'}" aria-pressed="${i === o.type}" onclick="update('${id}','type',${i},true)">${name}</button>`).join('')}</div></section>
+      <section class="panel stack tightStack"><div class="row"><h2>분석 조건</h2>${conditionSwitch(o)}<small class="dailyConditions">${esc(o.c ? conditionText(o.c) : '꺼짐 (조건 없이 기록)')}</small></div>${conditionPanel(o)}</section>
+      <section class="panel stack tightStack entry">
+        <label>분석 방법<input value="${esc(o.method)}" oninput="update('${id}','method',this.value)"></label>
+        ${blockBar()}${activityFields(o)}${planField(o)}
+        <label>결론 및 메모<textarea rows="3" oninput="update('${id}','memo',this.value)">${esc(o.memo)}</textarea></label>
+        <label>근거 자료 경로 또는 URL<input class="mono" value="${esc(o.url)}" oninput="update('${id}','url',this.value)"></label></section>
+    </div><section class="panel flush" id="editorHistory" aria-live="polite"></section></div>
+    <div class="editorBar"><small>현재 상태: <b>임시초안</b> (확정 전까지 동료에게 보이지 않습니다)</small><div class="row">
+      ${B(ic('trash') + '초안 삭제', "discard('" + id + "')", 'btn danger')}${B('임시초안 저장', "save().then(()=>msg(local&&!draftConflict?'임시초안을 저장했어요.':draftSaveLabel()))", 'btn')}
+      ${B(ic('up') + '확정(발행) · 참여자 공개', "confirmShare('" + id + "')", 'pri')}</div></div>`
+}
+
+async function loadEditor() {
+  await loadDailyTasks()
+  if (page !== 14 || !draft(editingId)) return
+  // The user may already be typing. Refresh the breadcrumb without redrawing the form.
+  nav()
+  await loadEditorHistory()
+}
+
+async function loadEditorHistory() {
+  const row = draft(editingId)
+  editorRecords = null
+  if (row?.taskId && connectedWorkspace) {
+    const task = row.taskId
+    try {
+      const { rows } = await workspaceApi.historyPage({ task })
+      if (draft(editingId) !== row || row.taskId !== task) return
+      editorRecords = rows.filter((r) => r.work_date <= row.d)
+    } catch {
+      editorRecords = undefined
+    }
+  }
+  showEditorHistory()
+}
+
+function showEditorHistory() {
+  const panel = $('#editorHistory')
+  if (!panel) return
+  const rows = editorRecords
+  if (!rows) {
+    panel.innerHTML = '<div class="panelHead"><h2>직전 기록</h2></div><p class="pad muted">' +
+      (rows === null ? '업무를 선택하면 이전 기록을 볼 수 있어요.' : '이전 기록을 불러오지 못했어요.') + '</p>'
+    return
+  }
+  const last = rows[0]
+  const condition = last && conditionsFromRecord(last)
+  const part = (label, value, action = '') => value ? '<div class="box"><small>' + label + '</small><p class="note">' + esc(value) + '</p>' + action + '</div>' : ''
+  panel.innerHTML = '<div class="tabs even">' + ['직전 기록' + (last ? ' (' + last.work_date.slice(5) + ')' : ''), '누적 진행 (' + rows.length + '건)']
+    .map((name, i) => `<button class="${i === editorTab ? 'on' : ''}" aria-pressed="${i === editorTab}" onclick="editorTab=${i};showEditorHistory()">${name}</button>`).join('') + '</div><div class="pad stack tightStack">' +
+    (!last ? '<p class="muted">아직 확정한 기록이 없어요.</p>' : editorTab ?
+      rows.slice(0, 20).map((r) => '<div class="historyLine"><time>' + r.work_date + '</time> <small>' + esc(r.author || '') + '</small><p class="note">' + esc(r.body) + '</p></div>').join('') :
+      '<div class="between"><span class="mono">' + esc(dateLabel(last.work_date) + ' · ' + (last.author || '작성자 미기록')) + '</span>' + chip('확정됨', 'green') + '</div>' +
+      part('직전 조건 요약', condition && conditionText(condition), B('이 조건만 적용', "setConditions('" + editingId + "',conditionsFromRecord(editorRecords[0]))", 'btn compact')) +
+      part('직전 수행 내용', last.body) + part('직전 관찰 결과', last.result || last.observation) +
+      part('직전 다음 계획', last.next_action, B('수행 내용으로 가져오기', 'takePreviousPlan()', 'btn compact'))) + '</div>'
+}
+
+function takePreviousPlan() {
+  const row = draft(editingId)
+  if (row.what.trim()) return msg('수행 내용이 비어 있을 때만 가져올 수 있어요.')
+  update(row.id, 'what', editorRecords[0].next_action, true)
+  $('#r' + row.id).querySelector('.entry textarea').focus()
 }

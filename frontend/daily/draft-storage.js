@@ -111,6 +111,7 @@ function showDraftStatus(){
   if(status){
     status.dataset.failed = String(!local || draftConflict);
     status.textContent = draftSaveLabel();
+    for(const row of document.querySelectorAll('[data-card-save]')) row.innerHTML = cardSaveState(row.dataset.cardSave);
   }
 }
 let draftQueue = Promise.resolve();

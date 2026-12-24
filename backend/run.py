@@ -28,6 +28,9 @@ ASSETS = {
 }
 
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
 class WorkspaceServer(HTTPServer):
     def service_actions(self):
         self.schedule.poll()
@@ -38,9 +41,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, body, kind="application/json", status=200):
-        b = body.encode("utf8")
+        file = isinstance(body, bytes)
+        b = body if file else body.encode("utf8")
         self.send_response(status)
-        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Content-Type", XLSX if file else kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "DENY")
@@ -104,6 +108,7 @@ class Handler(BaseHTTPRequestHandler):
                 session = dict(user=user, setup=accounts.setup(), nonce=nonce)
                 if source == WORKSPACE and action == "workspace":
                     session["drafts"] = accounts.drafts(user)
+                    session["export"] = args.allow_export and user["role"] == "관리자"
                 context = dump(session).replace("<", r"\u003c")
                 script = "<script>window.dfSession=" + context + ";</script><script src='session.js'></script>"
                 html = source.read_text(encoding="utf8")
@@ -119,6 +124,7 @@ class Handler(BaseHTTPRequestHandler):
             if action != "report":
                 require(self.headers.get("X-DeepFlow") == nonce)
             authorize(action, user)
+            require(action != "export" or args.allow_export)
             if not post:
                 result = read_api(action, path, user, db, accounts, backups, self.server.schedule)
                 return self.reply(result, "text/html" if action == "report" else "application/json")
@@ -154,6 +160,8 @@ if __name__ == "__main__":
     a.add_argument("--port", type=int, default=0)
     a.add_argument("--backup-hour", type=int, choices=range(24), default=18,
                    help="정기 백업 시각 (PC 현지 시각 0~23, 기본 18)")
+    a.add_argument("--allow-export", action="store_true",
+                   help="관리자의 확정 기록 Excel 내보내기를 허용 (기본 꺼짐)")
     args = a.parse_args()
     path = args.db or default_db(args.demo)
     incidents = Incidents(path)

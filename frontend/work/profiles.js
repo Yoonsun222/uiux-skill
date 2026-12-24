@@ -3,8 +3,8 @@ const defaultFields = ['설비 분류','설비명','Layer','호기','Recipe','PM
 function defaultForm(own={}, parent=null) {
   const help = parent ? '빈칸은 KPI 조건을 따릅니다. 직접 입력하면 이 업무에만 적용됩니다.' :
     '선택 사항입니다. 하위 업무와 새 Daily의 기본값으로 사용합니다.'
-  return '<fieldset class="conditionDefaults"><legend>기본 분석 조건</legend><small>'+help+'</small><div>'+
-    defaultFields.map(name=>`<label>${name}<input name="default_${name}" aria-label="${name}" maxlength="200"
+  return '<fieldset class="conditionDefaults"><legend>기본 분석 조건</legend><small>'+help+'</small><div class="formGrid four">'+
+    defaultFields.map(name=>`<label>${name}<input class="mono" name="default_${name}" aria-label="${name}" maxlength="200"
       value="${esc(own[name] || '')}" placeholder="${esc(parent?.[name] ? 'KPI · '+parent[name] : '선택 입력')}"></label>`).join('')+
     '</div></fieldset>'
 }
@@ -23,14 +23,14 @@ function workFormData(form) {
 function defaultSummary(item) {
   const values=defaultFields.filter(k=>item.effective?.[k])
   if(!values.length) return ''
-  return '<div class="box"><h3>기본 분석 조건</h3><div class="conditionSummary">'+values.map(k=>
-    '<span><small>'+k+(item.defaults[k]?'':' · KPI')+'</small><br><b>'+esc(item.effective[k])+'</b></span>').join('')+'</div></div>'
+  return '<div class="conditionSummary">'+values.map(k=>
+    '<div class="tile box"><small>'+k+(item.defaults[k]?'':' · KPI 상속')+'</small><span class="mono">'+esc(item.effective[k])+'</span></div>').join('')+'</div>'
 }
 
 function deleteAction(kind,item) {
   const task=kind==='task'
   if(readOnly || !(account?.role==='관리자' || (task?item.can_edit:item.can_manage))) return ''
-  return B(task?'업무 삭제':'KPI 삭제', 'confirmWorkDelete("'+kind+'")','btn removeWork')
+  return B(task?'업무 삭제':'KPI 삭제', 'confirmWorkDelete("'+kind+'")','btn danger')
 }
 function confirmWorkDelete(kind) {
   const task=kind==='task'
@@ -38,10 +38,10 @@ function confirmWorkDelete(kind) {
   const ref=task?item.id:item.no
   const note=task?'업무 목록과 새 Daily의 선택지에서 사라집니다.':
     '하위 업무 '+item.tasks.length+'건도 함께 숨겨집니다. KPI를 복원하면 함께 돌아옵니다.'
-  modal((task?'업무':'KPI')+' 삭제', '<h3 class="top">'+esc(item.title)+'</h3><p>'+note+
+  modal((task?'업무':'KPI')+' 삭제', '<h3 class="big">'+esc(item.title)+'</h3><p>'+note+
     '</p><p>작성한 Daily와 분석 이력은 보존됩니다. KPI 관리의 휴지통에서 복원할 수 있습니다.</p>',
-    B('취소',task?'openManagedTask(managedTask,managedTaskBack)':'openManagedKpi(managedKpiNo)','btn')+
-    B('휴지통으로 이동','setWorkVisibility("'+kind+'",'+JSON.stringify(ref)+',true)','pri'))
+    B('취소','closeModal()','btn')+
+    B('휴지통으로 이동','setWorkVisibility("'+kind+'",'+JSON.stringify(ref)+',true)','btn danger'))
 }
 async function setWorkVisibility(kind,ref,deleted) {
   if(publishing) return
@@ -52,13 +52,13 @@ async function setWorkVisibility(kind,ref,deleted) {
     if(!response.ok) { $('#err').textContent=data.error; return }
     dlg.close()
     dailyTaskGroups=[]
-    go(page)
+    go(deleted ? (kind==='task' ? 3 : 2) : page)
     msg(deleted?'휴지통으로 이동했어요.':'복원했어요.')
   } catch { msg('처리 결과를 확인하지 못했어요. 목록을 새로고침하세요.') }
   finally { publishing=false }
 }
 async function openWorkTrash(){
-  modal('휴지통','<div id="trashItems" class="top">불러오는 중…</div>')
+  modal('휴지통','<div id="trashItems" class="stack slim">불러오는 중…</div>')
   const panel=$('#trashItems')
   try{
     const {kpis,tasks}=await workspaceApi.trash()

@@ -35,15 +35,25 @@ def save_schedule(db, task_id, data, previous=None):
     return dates
 
 
+def activity_counts(db):
+    """Confirmed activities per task, from Daily and approved imports."""
+    return dict(db.execute("""SELECT task_id,SUM(n) FROM (
+        SELECT task_id,COUNT(*) AS n FROM workspace_record WHERE task_id IS NOT NULL GROUP BY task_id
+        UNION ALL SELECT task_id,COUNT(*) FROM activity WHERE task_id IS NOT NULL GROUP BY task_id)
+        GROUP BY task_id""").fetchall())
+
+
 def list_workspace_tasks(db, *, trash=False):
     index = profiles(db)
+    counts = activity_counts(db)
     rows = db.execute(TASK_QUERY + "ORDER BY t.title,t.id")
-    return [item for row in rows if (item := decorate(row,index,"task"))["deleted"] == trash
-            and not item["parent_deleted"]]
+    return [dict(item, activities=counts.get(item["id"],0)) for row in rows
+            if (item := decorate(row,index,"task"))["deleted"] == trash and not item["parent_deleted"]]
 
 
 def list_kpis(db, *, trash=False):
     index = profiles(db)
+    counts = activity_counts(db)
     kpis = {}
     for row in db.execute("SELECT no,area,title,description,assignee,due_on,priority,closed_on,closure_summary FROM kpi ORDER BY no"):
         item = decorate(row,index,"kpi")
@@ -53,7 +63,7 @@ def list_kpis(db, *, trash=False):
         if row["kpi_no"] in kpis:
             item = decorate(row,index,"task")
             if not item["deleted"]:
-                kpis[row["kpi_no"]]["tasks"].append(item)
+                kpis[row["kpi_no"]]["tasks"].append(dict(item, activities=counts.get(item["id"],0)))
     return list(kpis.values())
 
 
@@ -246,7 +256,7 @@ def save_kpi_management(db, data):
     return {"no": no}
 
 
-def add_kpi_task(db, data, creator=None, actor=None):
+def add_kpi_task(db, data, creator=None, actor=None, members=()):
     if not isinstance(data, dict):
         raise ValueError("업무 정보를 확인하세요.")
     no, title = data.get("kpi_no"), data.get("title")
@@ -274,7 +284,10 @@ def add_kpi_task(db, data, creator=None, actor=None):
         save_defaults(db,"task",inserted.lastrowid,data)
         if creator is not None:
             db.execute("INSERT INTO task_member VALUES(?,?)", (creator, inserted.lastrowid))
-        record_event(db,"업무",actor,"업무 등록",f"#{inserted.lastrowid} {title}",after={"KPI 번호":no, **{SCHEDULE_LABELS[k]:v for k,v in dates.items()}})
+        for member in members:
+            db.execute("INSERT INTO task_member VALUES(?,?) ON CONFLICT DO NOTHING", (member["id"], inserted.lastrowid))
+        joined = {"공동 참여자":", ".join(member["name"] for member in members)} if members else {}
+        record_event(db,"업무",actor,"업무 등록",f"#{inserted.lastrowid} {title}",after={"KPI 번호":no, **joined, **{SCHEDULE_LABELS[k]:v for k,v in dates.items()}})
     return {"id": inserted.lastrowid, "kpi_no": no, "title": title}
 
 
@@ -291,12 +304,15 @@ def add_kpi(db, data, actor=None):
     area, title = area.strip(), title.strip()
     if len(area) > 100 or len(title) > 200:
         raise ValueError("업무 영역은 100자, 제목은 200자까지 입력할 수 있어요.")
+    description = clean(data.get("description"))
+    if len(description) > 4000:
+        raise ValueError("과제 배경은 4,000자까지 입력할 수 있어요.")
     plan = kpi_plan(data)
     with db:
         inserted = db.execute(
-            "INSERT INTO kpi(no,area,title,source,assignee,due_on,priority) "
-            "VALUES(?,?,?,?,?,?,?) ON CONFLICT(no) DO NOTHING",
-            (no, area, title, dump({"source": "KPI 관리", "title": title}),
+            "INSERT INTO kpi(no,area,title,description,source,assignee,due_on,priority) "
+            "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(no) DO NOTHING",
+            (no, area, title, description, dump({"source": "KPI 관리", "title": title}),
              plan["assignee"], plan["due_on"], plan["priority"]),
         )
         if inserted.rowcount != 1:

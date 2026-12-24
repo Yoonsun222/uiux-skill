@@ -1,32 +1,9 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DeepFlow · 사용자 관리</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f3f7f8;color:#16363d;font:15px/1.55 "Malgun Gothic",sans-serif}
-main{width:min(780px,94%);margin:5vh auto}main.compact{max-width:460px;margin-top:10vh}
-section{background:white;border:1px solid #dce6e8;border-radius:16px;padding:clamp(18px,4vw,32px);margin-top:16px}
-header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-strong,a{color:#007868}strong{font-size:23px}h1,h2{margin:0 0 12px;font-size:21px}p,small{color:#50656c}
-input,select,button{border:1px solid #c9d9dd;border-radius:8px;background:white;padding:10px;font:inherit;color:inherit}
-label{display:block;margin:12px 0;font-weight:600}input:not([type=checkbox]),select{display:block;margin-top:5px;width:100%}
-button,summary{cursor:pointer;font-weight:600}button{padding:9px 16px}.primary{background:#00786e;color:white;border-color:#00786e}
-details{padding:14px 0;border-top:1px solid #dce6e8;overflow-wrap:anywhere}form{margin-top:10px}
-output{display:block;color:#a63d24;margin:8px 0}.tasks{max-height:225px;overflow:auto;background:#f5f8fa;padding:0 12px}
-@media(min-width:960px){
-  body{background:#f6f7fc;color:#1d223b}
-  strong,a{color:#5145ce}section{border-color:#e0e4f0;box-shadow:0 3px 12px #27254f06}
-  .primary{background:#5548d9;border-color:#5548d9}.primary:hover{background:#4035b2}
-  input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #7669e5;outline-offset:2px}
-  input[type=checkbox]{accent-color:#5548d9}
-  .compact .primary{width:100%;margin-top:8px}
-  form[data-action=create],form[data-action=update]{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;align-items:end}
-  form :is(p,output,.tasks,button){grid-column:1/-1}form button{justify-self:end}
-  .directoryTools{margin:12px 0 18px;display:flex;align-items:end;gap:14px}
-  .directoryTools label{flex:1;margin:0;font-size:14px}
-  .directoryTools output{color:#50607a;padding:10px 0;margin:0}
-  details[data-member] summary:hover{color:#5145ce}
-}
-</style>
-<main><header><strong>DeepFlow</strong><nav></nav></header><div id="content"></div></main>
+<title>DeepFlow · 시스템 관리</title>
+<link rel="stylesheet" href="styles/system.css">
+<link rel="stylesheet" href="styles/documents.css">
+<div hidden id="veil" onclick="menu()"></div><aside hidden></aside><div class="shell"><header class="topbar" hidden></header><main id="content"></main></div>
+<script src="core/shell.js"></script>
 <script>
 const {user,setup}=dfSession;
 const content=document.querySelector('#content');
@@ -34,62 +11,82 @@ const safe=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').repla
 const field=(label,name,type='text',required=true,value='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+safe(value)+'" '+(required?'required ':'')+(type==='password'?'minlength="12" maxlength="128" autocomplete="'+(name==='current'||(!user&&!setup)?'current-password':'new-password')+'"':'')+'></label>';
 const pass=(label,required=true)=>field(label,'password','password',required);
 const identity=field('로그인 ID','login')+field('이름','name');
-const form=(action,body,button,id='')=>'<form data-action="'+action+'" data-id="'+id+'">'+body+'<output role="status"></output><button class="primary">'+button+'</button></form>';
-const panel=(title,body)=>'<section><h2>'+title+'</h2>'+body+'</section>';
+const form=(action,body,button,id='')=>'<form class="stack tightStack" data-action="'+action+'" data-id="'+id+'">'+body+'<output role="status"></output><div class="formActions"><button class="pri">'+button+'</button></div></form>';
+const panel=(title,body)=>'<section class="panel flush"><div class="panelHead"><h2>'+title+'</h2></div><div class="pad stack tightStack">'+body+'</div></section>';
+const fold=(title,body,open='')=>'<details class="panel flush"'+open+'><summary class="panelHead"><h2>'+title+'</h2>'+ic('down')+'</summary><div class="pad">'+body+'</div></details>';
+const pageTitle=(name,note,action='')=>'<div class="pageTitle"><div><h1>'+name+'</h1><small>'+note+'</small></div><div class="row">'+action+'</div></div>';
+function menu(){document.querySelector('aside').classList.toggle('open');document.querySelector('#veil').toggleAttribute('hidden')}
 const passwordForm=form('password',field('현재 비밀번호','current','password')+pass('새 비밀번호 · 12자 이상')+field('새 비밀번호 확인','confirm','password'),'변경 후 다시 로그인');
 const access=(item={})=>'<label>역할<select name="role">'+['조회자','작성자','관리자'].map(role=>'<option '+(item.role===role?'selected':'')+'>'+role+'</option>').join('')+'</select></label>'+
   field('열람 업무 영역 · 전체는 *','area','text',true,item.area||'');
-if(user) document.querySelector('nav').innerHTML=(user.temporary?'':'<a href="workspace">업무로 돌아가기</a>　')+'<button onclick="signOut()">로그아웃</button>';
+const admin=user?.role==='관리자';
+const today=new Date(), todayText=[today.getFullYear(),today.getMonth()+1,today.getDate()].map(n=>String(n).padStart(2,'0')).join('-')+' ('+'일월화수목금토'[today.getDay()]+')';
 if(!user || user.temporary) {
-  document.querySelector('main').className='compact';
-  content.innerHTML=setup?panel('첫 관리자 설정','<p>이 PC의 DeepFlow를 관리할 계정을 만드세요. 기존 데이터는 유지됩니다.</p>'+form('setup',identity+pass('비밀번호 · 12자 이상')+field('비밀번호 확인','confirm','password'),'관리자 계정 만들기')):
-    !user?panel('로그인',form('login',field('로그인 ID','login')+pass('비밀번호'),'로그인')+'<p>계정 발급과 비밀번호 초기화는 관리자에게 요청하세요.</p>'):
-    panel('임시 비밀번호 변경','<p>업무를 시작하기 전에 새 비밀번호를 설정하세요.</p>'+passwordForm);
+  document.body.className='gate';
+  const card=(title,note,body,help)=>'<section class="panel gateCard"><div class="gateBrand"><i>DF</i><div><b>DeepFlow</b><small>AS/DAT 분석 기록 시스템</small></div></div><div><h2>'+title+'</h2>'+(note?'<small>'+note+'</small>':'')+'</div>'+body+
+    '<div class="box stack slim"><b class="row">'+ic('shield')+' 계정 및 비밀번호 안내</b><small>'+help+'</small></div></section>';
+  content.innerHTML=setup?card('첫 관리자 설정','이 PC의 DeepFlow를 관리할 계정을 만드세요. 기존 데이터는 유지됩니다.',form('setup',identity+pass('비밀번호 · 12자 이상')+field('비밀번호 확인','confirm','password'),'관리자 계정 만들기'),'관리자는 다른 사용자의 계정을 발급하고 업무 영역과 참여 업무를 지정할 수 있습니다.'):
+    !user?card('로그인','',form('login',field('로그인 ID','login')+pass('비밀번호'),'로그인'),'처음 발급받은 계정으로 로그인하면 비밀번호 변경 화면으로 이동합니다. 계정 발급과 비밀번호 초기화는 관리자에게 요청하세요.'):
+    card('임시 비밀번호 변경','업무를 시작하기 전에 새 비밀번호를 설정하세요.',passwordForm,'변경을 마치면 새 비밀번호로 다시 로그인합니다.')+'<button class="link gateOut" onclick="signOut()">다른 계정으로 로그인</button>';
 } else {
-  content.innerHTML=panel(safe(user.name)+' · '+user.role,'<p>열람 영역　'+safe(user.area==='*'?'전체':user.area)+'</p><details><summary>내 비밀번호 변경</summary>'+passwordForm+'</details>');
-  if(user.role==='관리자') loadDirectory();
+  const aside=document.querySelector('aside'), top=document.querySelector('header');
+  aside.hidden=top.hidden=false;
+  aside.innerHTML=shellAside(user,'account',{linked:true});
+  top.innerHTML='<div class="flex grow"><button class="mobile" title="메뉴" onclick="menu()">'+ic('menu')+'</button><span class="chip line hide">'+safe(user.area==='*'?'전체 영역':user.area)+'</span>'+
+    (admin?'<label class="search">'+ic('search')+'<input id="directoryQuery" type="search" aria-label="계정 검색" placeholder="이름, 로그인 ID, 역할, 업무 영역 검색"></label>':'')+
+    '</div><div class="flex"><time class="hide">'+todayText+'</time><a class="btn" href="workspace">업무로 돌아가기</a><button class="btn" onclick="signOut()">로그아웃</button></div>';
+  content.innerHTML=(admin?pageTitle('시스템 · 권한 관리','사용자 계정, 역할(조회자/작성자/관리자), 업무 영역과 참여 업무를 관리합니다.','<button class="pri" onclick="openCreate()">'+ic('users')+'새 사용자 등록</button>')+
+    '<nav class="tabs" aria-label="시스템 관리"><span class="on" aria-current="page">계정 및 역할</span><a href="workspace#log">감사 기록</a><a href="workspace#settings">DB 백업 및 복구</a></nav><div id="directory" class="stack"><p class="muted">계정을 불러오는 중…</p></div>':
+    pageTitle('내 계정',safe(user.name)+' · '+user.role+' · 열람 영역 '+safe(user.area==='*'?'전체':user.area)))+
+    fold('내 비밀번호 변경',passwordForm,admin?'':' open');
+  if(admin) loadDirectory();
 }
 if(!user && new URLSearchParams(location.search).get('restored')==='1'){
-  content.querySelector('h2').insertAdjacentHTML('afterend','<p role="status">DB 복구를 완료했습니다. 백업 시점의 계정으로 로그인하세요.</p>');
+  content.querySelector('h2').insertAdjacentHTML('afterend','<p role="status" class="notice quiet">DB 복구를 완료했습니다. 백업 시점의 계정으로 로그인하세요.</p>');
   history.replaceState(null,'',location.pathname);
 }
+function openCreate(){
+  const create=document.querySelector('#createAccount');
+  if(!create) return;
+  create.hidden=false;
+  create.querySelector('input').focus();
+}
 async function loadDirectory(){
+  const root=document.querySelector('#directory');
   const response=await fetch('directory');
-  if(!response.ok){content.append('계정 목록을 불러올 수 없습니다.');return}
+  if(!response.ok){root.textContent='계정 목록을 불러올 수 없습니다.';return}
   const {users,tasks}=await response.json();
+  const roleColor={관리자:'blue',작성자:'line',조회자:''};
   function account(item) {
     const self=item.id===user.id;
-    const choices=tasks.map(t=>'<label><input type="checkbox" name="tasks" value="'+t.id+'" data-area="'+safe(t.area)+'" '+(item.tasks.includes(t.id)?'checked':'')+'> '+safe([t.area,t.kpi_no&&'#'+t.kpi_no,t.title].filter(Boolean).join(' · '))+'</label>').join('');
-    return '<details><summary>'+safe(item.name)+' ('+safe(item.login)+') · '+item.role+' · '+(item.active?(item.temporary?'첫 로그인 대기':'활성'):'비활성')+'</summary>'+
-      form('update',(self?'':access(item)+'<label><input name="active" type="checkbox" '+(item.active?'checked':'')+'> 계정 활성화</label>'+pass('임시 비밀번호 재발급 · 변경할 때만 입력',false))+
-      '<p>참여 업무 · 작성자와 관리자만 편집 가능</p><div class="tasks">'+(choices||'등록된 업무가 없습니다.')+'</div>','변경 저장',item.id)+'</details>';
+    const choices=tasks.map(t=>'<label class="checkLabel"><input type="checkbox" name="tasks" value="'+t.id+'" data-area="'+safe(t.area)+'" '+(item.tasks.includes(t.id)?'checked':'')+'> '+safe([t.area,t.kpi_no&&'#'+t.kpi_no,t.title].filter(Boolean).join(' · '))+'</label>').join('');
+    return '<details class="member" data-member="'+item.id+'"><summary><span><b>'+safe(item.name)+'</b><small class="mono">'+safe(item.login)+'</small></span>'+
+      '<span><span class="chip '+roleColor[item.role]+'">'+item.role+'</span></span><span>'+safe(item.area==='*'?'전체 영역':item.area)+'</span>'+
+      '<span class="row"><span class="chip '+(item.active?(item.temporary?'amber':'green'):'red')+'">'+(item.active?(item.temporary?'첫 로그인 대기':'활성'):'비활성')+'</span><small class="mono">참여 '+item.tasks.length+'건</small></span><span class="btn compact">권한 수정</span></summary><div class="memberForm">'+
+      form('update',(self?'':'<div class="formGrid">'+access(item)+pass('임시 비밀번호 재발급 · 변경할 때만 입력',false)+'<label class="checkLabel"><input name="active" type="checkbox" '+(item.active?'checked':'')+'> 계정 활성화</label></div>')+
+      '<div><h3>참여 업무</h3><small>작성자와 관리자만 편집할 수 있습니다. 저장하면 해당 사용자는 다시 로그인해야 합니다.</small></div><div class="tasks">'+(choices||'<p class="muted">등록된 업무가 없습니다.</p>')+'</div>','변경 저장',item.id)+'</div></details>';
   }
-  content.insertAdjacentHTML('beforeend',panel('사용자 관리 · '+users.length+'명','<p>기존 업무는 참여자를 지정해야 편집할 수 있습니다. 다른 계정의 설정을 저장하면 해당 사용자는 다시 로그인해야 합니다.</p>'+
-    '<details><summary>+ 계정 발급</summary>'+form('create',identity+access()+pass('임시 비밀번호 · 12자 이상'),'계정 발급')+'</details>'+users.map(account).join('')));
-  const forms=[...content.querySelectorAll('form[data-action=update]')];
+  root.innerHTML='<section class="panel flush" id="createAccount" hidden><div class="panelHead"><h2>새 사용자 등록</h2><small>첫 로그인 때 비밀번호를 바꾸게 됩니다</small></div><div class="pad">'+
+    form('create','<div class="formGrid">'+identity+access()+pass('임시 비밀번호 · 12자 이상')+'</div>','계정 발급')+'</div></section>'+
+    '<p class="notice quiet">'+ic('info')+'기존 업무는 참여자를 지정해야 편집할 수 있습니다. 담당자나 권한을 바꿔도 기존 기록의 원작성자는 그대로 보존됩니다.</p>'+
+    '<div class="between"><h2>사용자 <span class="count">'+users.length+'명</span></h2><output id="directoryCount"></output></div>'+
+    '<section class="panel flush directory"><div class="memberHead"><span>사용자 / 로그인 ID</span><span>역할</span><span>허용 업무 영역</span><span>상태 · 참여 업무</span><span>관리</span></div>'+users.map(account).join('')+'</section>';
   const byId=new Map(users.map(item=>[item.id,item]));
-  const members=forms.map(form=>{
-    const info=byId.get(Number(form.dataset.id));
-    const details=form.closest('details');
-    details.dataset.member=info.id;
+  const members=[...root.querySelectorAll('[data-member]')].map(details=>{
+    const info=byId.get(Number(details.dataset.member));
     return {details,text:[info.name,info.login,info.role,info.area].join(' ').toLowerCase()};
   });
-  members[0]?.details.insertAdjacentHTML('beforebegin',
-    '<div class="directoryTools"><label>계정 검색<input id="directoryQuery" type="search" placeholder="이름, 로그인 ID, 역할, 업무 영역"></label>'+
-    '<output id="directoryCount"></output></div>');
   const query=document.querySelector('#directoryQuery');
-  if(query){
-    query.oninput=()=>{
-      const term=query.value.trim().toLowerCase();
-      let count=0;
-      for(const {details,text} of members){
-        details.hidden=!text.includes(term);
-        if(!details.hidden) count++;
-      }
-      document.querySelector('#directoryCount').textContent=count ? count+'명 표시' : '일치하는 계정이 없습니다.';
-    };
-    query.oninput();
-  }
+  query.oninput=()=>{
+    const term=query.value.trim().toLowerCase();
+    let count=0;
+    for(const {details,text} of members){
+      details.hidden=!text.includes(term);
+      if(!details.hidden) count++;
+    }
+    document.querySelector('#directoryCount').textContent=count ? count+'명 표시' : '일치하는 계정이 없습니다.';
+  };
+  query.oninput();
   for(const area of document.querySelectorAll('[data-action=update] [name=area]')){
     area.oninput=()=>{for(const box of area.form.querySelectorAll('[name=tasks]')){
       box.disabled=area.value.trim()!=='*' && area.value.trim()!==box.dataset.area;
@@ -102,7 +99,7 @@ document.addEventListener('submit',async event=>{
   event.preventDefault();
   const f=event.target, data=new FormData(f), action=f.dataset.action;
   const body={...Object.fromEntries(data),action};
-  const out=f.querySelector('output'),button=f.querySelector('button');
+  const out=f.querySelector('output'),button=f.querySelector('.formActions button');
   if(body.confirm && body.confirm!==body.password){out.textContent='비밀번호 확인이 일치하지 않습니다.';return}
   if(action==='update'){
     body.id=Number(f.dataset.id);body.active=data.has('active');body.tasks=data.getAll('tasks').map(Number);

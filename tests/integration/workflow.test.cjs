@@ -14,8 +14,10 @@ const click = (page, label) => page.getByText(label, {exact:true}).filter({visib
 const nav = (page, label) => page.locator('aside').getByText(label, {exact:true}).click();
 const close = page => page.keyboard.press('Escape');
 const dialog = page => page.locator('dialog[open]');
-const field = (page, name) => dialog(page).locator('[name='+name+']');
-const submit = page => dialog(page).locator('button[type=submit]').click();
+// Forms live on a page or in a dialog. An open dialog comes last in the document.
+const surface = page => page.locator('main, dialog[open]').last();
+const field = (page, name) => surface(page).locator('[name='+name+']');
+const submit = page => surface(page).locator('button[type=submit]').click();
 
 async function account(page, action, values) {
   const form = page.locator('form[data-action='+action+']');
@@ -24,14 +26,39 @@ async function account(page, action, values) {
     if (key === 'role') await input.selectOption(value);
     else await input.fill(value);
   }
-  await form.locator('button').click();
+  await form.locator('.formActions button').click();
 }
 
-async function workspaceFixture(t) {
+async function newKpi(page, values) {
+  await nav(page,'KPI 관리');
+  await click(page,'새 KPI / 업무');
+  await click(page,'새 KPI 과제 등록');
+  for (const [key,value] of Object.entries(values)) await field(page,key).fill(value);
+  await submit(page);
+  await page.locator('#kpiTasks').waitFor();
+}
+
+// Tasks start on their KPI page.
+async function newTask(page, no, values, check) {
+  await nav(page,'KPI 관리');
+  await click(page,'KPI별로 보기');
+  await openKpi(page,no);
+  await click(page,'하위 업무 추가');
+  await page.locator('[name=kpi_no] option').nth(1).waitFor({state:'attached'});
+  await check?.();
+  for (const [key,value] of Object.entries(values)) await field(page,key).fill(value);
+  await submit(page);
+  await page.locator('.pageTitle').getByText(values.title,{exact:true}).waitFor();
+}
+
+const openKpi = (page, no) => page.locator('.kpiCard').filter({hasText:'#'+no}).getByText('KPI 상세').click();
+const fact = (page, label) => page.locator('.factRow').filter({hasText:label}).locator('dd');
+
+async function workspaceFixture(t, options = []) {
   const root = mkdtempSync(join(tmpdir(), 'deepflow-qa-'));
   const server = spawn(process.env.DFPY || 'python', [
     '-m','backend.run', '--workspace', '--no-browser',
-    '--db', join(root,'qa.sqlite3'), '--backup-hour', '9'
+    '--db', join(root,'qa.sqlite3'), '--backup-hour', '9', ...options
   ], {cwd:join(__dirname,'../..'),windowsHide:true, stdio:['ignore','pipe','inherit']});
   const lines = createInterface({input:server.stdout});
   let browser;
@@ -61,7 +88,7 @@ async function workspaceFixture(t) {
       if (m.type()!=='error') return;
       if (checkingBadUpload && m.location().url.endsWith('/upload') && m.text().includes('400')) return;
       if (m.location().url.endsWith('/workspace-draft') && m.text().includes('409 (Conflict)')) return;
-      errors.push(m.text());
+      errors.push(m.text()+' '+m.location().url);
     });
     await page.goto(url);
     return page;
@@ -75,29 +102,23 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   const admin = await open(await browser.newContext());
   const password = randomUUID(), changed = randomUUID();
   await account(admin,'setup',{login:'admin',name:'관리',password,confirm:password});
-  await nav(admin,'KPI 관리');
-  await click(admin,'KPI 추가');
-  for (const [key,value] of Object.entries({no:'14',area:'R1',title:'RF 전압 안정성',assignee:'관리'}))
-    await field(admin,key).fill(value);
-  await submit(admin);
-  await click(admin,'업무 추가');
-  await field(admin,'title').fill('전압 편차 분석');
-  await submit(admin);
+  await newKpi(admin,{no:'14',area:'R1',title:'RF 전압 안정성',description:'전압 편차 원인 규명',assignee:'관리'});
+  await admin.locator('main').getByText('전압 편차 원인 규명').waitFor();
+  await newTask(admin,'14',{title:'전압 편차 분석'});
   await nav(admin,'전체 업무');
   await click(admin,'전압 편차 분석');
   await click(admin,'업무 정보 수정');
   await field(admin,'status').selectOption('진행 중');
   await field(admin,'assignee').fill('이');
   await submit(admin);
-  await dialog(admin).getByText('담당자 · 이').waitFor();
-  await close(admin);
+  await fact(admin,'주 담당자').filter({hasText:/^이$/}).waitFor();
   await click(admin,'계정');
-  await click(admin,'+ 계정 발급');
+  await click(admin,'새 사용자 등록');
   await account(admin,'create',{login:'lee',name:'이',role:'작성자',area:'R1',password});
-  await admin.getByText('이 (lee)').click();
+  await admin.locator('[data-member]').filter({hasText:'lee'}).locator('summary').click();
   const membership = admin.locator('form[data-action=update]:visible');
   await membership.locator('[name=tasks]').check();
-  await Promise.all([admin.waitForEvent('load'),membership.locator('button').click()]);
+  await Promise.all([admin.waitForEvent('load'),membership.locator('.formActions button').click()]);
   await click(admin,'업무로 돌아가기');
   await admin.locator('#homeWork').waitFor();
 
@@ -125,7 +146,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await review.fill('#f_body','QA 원본 대조 완료');
   await nav(admin,'분석 탐색');
   await admin.fill('#query',pendingTitle);
-  await admin.locator('#approvedPanel').getByText('해당하는 저장 기록이 없어요.').waitFor();
+  await admin.locator('#approvedPanel').getByText('해당하는 확정 기록이 없어요.').waitFor();
   const imported = admin.locator('#approvedPanel').getByText('QA 원본 대조 완료',{exact:true});
   assert.equal(await imported.count(),0);
   await click(review,'신규 승인 →');
@@ -141,7 +162,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await account(analyst,'login',{login:'lee',password});
   await account(analyst,'password',{current:password,password:changed,confirm:changed});
   await account(analyst,'login',{login:'lee',password:changed});
-  await click(analyst,'Daily 작성');
+  await click(analyst,'기록 작성');
   const flushDrafts = page => page.evaluate(() => navigator.locks.request(draftPrefix, () => {}));
   await flushDrafts(analyst);
   assert.match(await analyst.locator('#draftSaveStatus').innerText(),/DB 자동 저장/);
@@ -154,12 +175,12 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await analyst.locator('.entry textarea').first().fill('응답 유실 후 복구');
   await flushDrafts(analyst);
   assert.match(await analyst.locator('#draftSaveStatus').innerText(),/실패/);
-  await click(analyst,'초안 저장 재시도');
+  await click(analyst,'다시 시도');
   await flushDrafts(analyst);
   assert.match(await analyst.locator('#draftSaveStatus').innerText(),/DB 자동 저장 완료/);
   await analyst.evaluate(() => localStorage.clear());
   const other = await open(context);
-  await click(other,'이어서 작성');
+  await click(other,'오늘 활동 이어쓰기');
   const text = page => page.locator('.entry textarea').first();
   assert.equal(await text(other).inputValue(),'응답 유실 후 복구');
   // Queue both writes before either tab can read the shared storage.
@@ -176,23 +197,23 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await flushDrafts(other);
   await conflict;
   assert.match(await other.locator('#draftSaveStatus').innerText(),/다른 탭/);
-  await click(other,'행 저장');
-  await click(other,'저장 확정');
+  await click(other,'이 행 확정하기');
+  await click(other,'확정하고 공개');
   await other.locator('#err').getByText(/다른 탭/).waitFor();
   await close(other);
-  await click(other,'기록 추가');
+  await click(other,'새 Daily 행 추가');
   await text(other).fill('두 번째 탭 메모');
   await flushDrafts(other);
   await other.evaluate(() => localStorage.setItem(draftPrefix+'broken','{'));
   await analyst.reload();
   await nav(analyst,'Daily');
-  const rows = analyst.locator('.entry tbody tr');
+  const rows = analyst.locator('.draftCard');
   await rows.nth(1).waitFor();
   assert.match(await analyst.locator('#draftSaveStatus').innerText(),/손상된 초안 1건/);
   assert.equal(await text(analyst).inputValue(),'두 번째 탭 메모');
   assert.equal(await rows.nth(1).locator('textarea').first().inputValue(),'전압 검증 1차');
   await rows.nth(1).locator('select[data-draft-task] option:checked').filter({hasText:'전압 편차 분석'}).waitFor({state:'attached'});
-  await rows.nth(1).getByText('행 저장').click();
+  await rows.nth(1).getByText('이 행 확정하기').click();
   let release;
   const gate = new Promise(resolve=>{release=resolve});
   await analyst.route('**/workspace-records',async route=>{
@@ -200,7 +221,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
     await route.continue();
   },{times:1});
   const submitting = analyst.waitForRequest(r=>r.url().endsWith('/workspace-records'));
-  await click(analyst,'저장 확정');
+  await click(analyst,'확정하고 공개');
   await submitting;
   const blocked = await dialog(analyst).getByText('돌아가기',{exact:true}).isDisabled();
   release();
@@ -212,23 +233,24 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await submit(analyst);
   await dialog(analyst).getByText('전압 검증 2차').waitFor();
   await close(analyst);
-  await click(analyst,'기록 추가');
+  await click(analyst,'새 Daily 행 추가');
   await rows.first().locator('select[data-draft-task]').selectOption({label:'전압 편차 분석'});
-  await rows.first().getByText('이전 기록',{exact:true}).click();
+  await rows.first().getByText('이전 기록 재사용',{exact:true}).click();
   await analyst.locator('#previousFields input').first().check();
   await analyst.click('#applyPrevious');
   assert.equal(await text(analyst).inputValue(),'전압 검증 2차');
   await text(analyst).fill('재측정');
   await rows.first().locator('textarea').nth(1).fill('안정');
-  await rows.first().getByText('상세 설정').click();
-  await click(analyst,'조건 추가');
+  await rows.first().getByRole('switch',{name:'분석 조건 입력'}).click();
   await click(analyst,'Recipe 비교');
+  // An incomplete comparison stays a draft.
+  await rows.first().getByText('이 행 확정하기').click();
+  await rows.first().locator('[aria-invalid=true]').waitFor();
   for (const [name,value] of Object.entries({
     '호기 a':'E1','Recipe a':'A/B','Recipe b':'R,2','PM a':'PM1','Step a':'10, 15','Sensor a':'RF/Power'
-  })) await dialog(analyst).getByLabel(name,{exact:true}).fill(value);
-  await click(analyst,'초안에 적용');
-  await rows.first().getByText('행 저장').click();
-  await click(analyst,'저장 확정');
+  })) await rows.first().getByLabel(name,{exact:true}).fill(value);
+  await rows.first().getByText('이 행 확정하기').click();
+  await click(analyst,'확정하고 공개');
   await analyst.locator('#approvedPanel').getByText('재측정',{exact:true}).waitFor();
   await analyst.reload();
   await nav(analyst,'분석 탐색');
@@ -275,16 +297,14 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await field(analyst,'status').selectOption('완료');
   await field(analyst,'completion').fill('전압 검증 완료');
   await submit(analyst);
-  await dialog(analyst).getByText('업무 재개').waitFor();
-  await close(analyst);
+  await analyst.locator('main').getByText('업무 재개').waitFor();
 
   await nav(admin,'KPI 관리');
-  await click(admin,'KPI 상세');
+  await openKpi(admin,'14');
   await click(admin,'KPI 종료');
   await field(admin,'closure_summary').fill('검증 완료');
   await submit(admin);
-  await dialog(admin).getByText('KPI 재개').waitFor();
-  await close(admin);
+  await admin.locator('main').getByText('KPI 재개').waitFor();
   await nav(admin,'설정');
   await admin.locator('#backupList').getByText(/매일 09:00/).waitFor();
   await admin.locator('#backupList').getByText('정기 백업',{exact:true}).waitFor();
@@ -319,7 +339,7 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.equal(await text(analyst).inputValue(),'두 번째 탭 메모');
   await nav(analyst,'분석 탐색');
   await analyst.fill('#query','QA 원본 대조 완료');
-  await analyst.locator('#approvedPanel').getByText('해당하는 저장 기록이 없어요.').waitFor().catch(async error=>{
+  await analyst.locator('#approvedPanel').getByText('해당하는 확정 기록이 없어요.').waitFor().catch(async error=>{
     console.error(await analyst.locator('#approvedPanel').innerText(),errors);
     throw error;
   });
@@ -328,11 +348,10 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   await admin.fill('#query','QA 원본 대조 완료');
   await imported.waitFor();
   await nav(admin,'KPI 관리');
-  await click(admin,'KPI 상세');
-  await dialog(admin).getByText('KPI 재개').waitFor();
-  await dialog(admin).getByText('전압 편차 분석').click();
+  await openKpi(admin,'14');
+  await admin.locator('main').getByText('KPI 재개').waitFor();
+  await admin.locator('#kpiTasks').getByText('전압 편차 분석').click();
   await admin.locator('#taskRecords').getByText('전압 검증 2차').waitFor();
-  await close(admin);
   await nav(admin,'설정');
   const safety = admin.locator('#backupList tr').filter({hasText:'복구 전 자동 백업'});
   await click(admin,'활동 및 변경 이력');
@@ -355,31 +374,21 @@ test('condition inheritance, Daily snapshots, search scope and trash', {timeout:
   const p=await open(await browser.newContext({viewport:{width:1366,height:768}}))
   const password=randomUUID()
   await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
-  await nav(p,'KPI 관리')
-  await click(p,'KPI 추가')
-  for(const [key,v] of Object.entries({no:'14',area:'R1',title:'RF 분석',default_호기:'E1',default_설비명:'ETCH',default_PM:'PM1'}))
-    await field(p,key).fill(v)
-  await submit(p)
-  await click(p,'업무 추가')
-  assert.equal(await field(p,'default_호기').getAttribute('placeholder'),'KPI · E1')
-  await field(p,'title').fill('RF 실험')
-  await field(p,'default_호기').fill('E2')
-  await field(p,'default_Step').fill('10, 15')
-  await submit(p)
+  await newKpi(p,{no:'14',area:'R1',title:'RF 분석',default_호기:'E1',default_설비명:'ETCH',default_PM:'PM1'})
+  await newTask(p,'14',{title:'RF 실험',default_호기:'E2','default_Step':'10, 15'},
+    ()=>p.locator('[name="default_호기"][placeholder="KPI · E1"]').waitFor())
   await nav(p,'Daily')
-  await click(p,'기록 추가')
-  const row=p.locator('.entry tbody tr').first()
+  await click(p,'새 Daily 행 추가')
+  const row=p.locator('.draftCard').first()
   await row.locator('[data-draft-task]').selectOption({label:'RF 실험'})
   await row.locator('textarea').first().fill('분리 저장 검증')
-  await click(p,'조건 적용')
-  const cond=name=>dialog(p).getByLabel(name+' a',{exact:true})
+  const cond=name=>row.getByLabel(name+' a',{exact:true})
   assert.equal(await cond('호기').inputValue(),'E2')
   assert.equal(await cond('설비명').inputValue(),'ETCH')
   assert.equal(await cond('PM').inputValue(),'PM1')
   await cond('호기').fill('E3')
-  await click(p,'초안에 적용')
-  await click(p,'행 저장')
-  await click(p,'저장 확정')
+  await click(p,'이 행 확정하기')
+  await click(p,'확정하고 공개')
   await p.locator('#approvedPanel').getByText('분리 저장 검증').waitFor()
   await p.reload()
   await nav(p,'전체 업무')
@@ -388,17 +397,15 @@ test('condition inheritance, Daily snapshots, search scope and trash', {timeout:
   await field(p,'default_호기').fill('E4')
   await field(p,'default_설비명').fill('ETCH-42')
   await submit(p)
-  await dialog(p).getByText('E4',{exact:true}).waitFor()
-  await close(p)
+  await p.locator('.conditionSummary').getByText('E4',{exact:true}).waitFor()
   await nav(p,'분석 탐색')
   const unit=p.locator('.searchPanel').getByLabel('호기',{exact:true})
   const basis=p.getByLabel('검색 기준')
   const panel=p.locator('#approvedPanel')
-  assert.equal(await p.locator('header .search').count(),0)
   const equipment=p.locator('.searchPanel').getByLabel('설비명',{exact:true})
   await equipment.fill('tch-4')
   await p.locator('#relatedDefaults').getByText('ETCH-42',{exact:true}).waitFor()
-  await panel.getByText('해당하는 저장 기록이 없어요.').waitFor()
+  await panel.getByText('해당하는 확정 기록이 없어요.').waitFor()
   await equipment.fill('tCh')
   await p.locator('#relatedDefaults').getByText('ETCH',{exact:true}).waitFor()
   await panel.getByText('분리 저장 검증').waitFor()
@@ -410,30 +417,26 @@ test('condition inheritance, Daily snapshots, search scope and trash', {timeout:
     await unit.fill(v)
     await panel.locator('.conditionSummary').getByText(v,{exact:true}).waitFor()
   }
-  await nav(p,'KPI 관리')
-  await click(p,'업무 추가')
-  await field(p,'title').fill('홈 설비 확인')
-  await field(p,'default_설비명').fill('ETCH-55')
-  await submit(p)
+  await newTask(p,'14',{title:'홈 설비 확인',default_설비명:'ETCH-55',assignee:''})
   await nav(p,'전체 업무')
   await click(p,'홈 설비 확인')
   await click(p,'업무 정보 수정')
   await field(p,'status').selectOption('진행 중')
   await field(p,'assignee').fill('관리')
   await submit(p)
-  await dialog(p).getByText('담당자 · 관리').waitFor()
-  await close(p)
+  await fact(p,'주 담당자').filter({hasText:/^관리$/}).waitFor()
   await p.reload()
-  await nav(p,'분석 탐색')
   await p.fill('#query','ETCH-55')
+  await p.press('#query','Enter')
+  await p.locator('.searchPanel').waitFor()
   await p.locator('#relatedDefaults').getByText('ETCH-55',{exact:true}).waitFor()
-  await panel.getByText('해당하는 저장 기록이 없어요.').waitFor()
+  await panel.getByText('해당하는 확정 기록이 없어요.').waitFor()
   await p.reload()
-  await click(p,'Daily 작성')
+  await p.locator('#homeWork .line').filter({hasText:'홈 설비 확인'}).getByText('기록 작성').click()
   await row.locator('.dailyConditions').filter({hasText:'ETCH-55'}).waitFor()
   await row.locator('textarea').first().fill('홈에서 설비 자동 적용')
-  await click(p,'행 저장')
-  await click(p,'저장 확정')
+  await click(p,'이 행 확정하기')
+  await click(p,'확정하고 공개')
   await panel.getByText('홈에서 설비 자동 적용').waitFor()
   await p.reload()
   await nav(p,'분석 탐색')
@@ -442,23 +445,26 @@ test('condition inheritance, Daily snapshots, search scope and trash', {timeout:
   assert.equal(await panel.getByText('분리 저장 검증').count(),0)
   await equipment.fill('')
   await nav(p,'KPI 관리')
-  await click(p,'KPI 상세')
+  await openKpi(p,'14')
   await click(p,'KPI 삭제')
   await click(p,'휴지통으로 이동')
   await p.locator('#kpiRegistry').getByText('등록된 KPI가 없어요.').waitFor()
+  await click(p,'새 KPI / 업무')
   await click(p,'휴지통')
   await click(p,'복원')
-  await click(p,'KPI 상세')
-  await dialog(p).getByText('RF 실험',{exact:true}).first().click()
+  await openKpi(p,'14')
+  await p.locator('#kpiTasks').getByText('RF 실험',{exact:true}).click()
   await click(p,'업무 삭제')
   await click(p,'휴지통으로 이동')
-  await p.locator('#kpiRegistry li').filter({hasText:'RF 실험'}).waitFor({state:'detached'})
-  await p.locator('#kpiRegistry li').filter({hasText:'홈 설비 확인'}).waitFor()
+  await nav(p,'KPI 관리')
+  await p.locator('.taskCard').filter({hasText:'홈 설비 확인'}).waitFor()
+  assert.equal(await p.locator('.taskCard').filter({hasText:'RF 실험'}).count(),0)
   await nav(p,'분석 탐색')
   await basis.selectOption('activity')
   await unit.fill('E3')
   await panel.getByText('분리 저장 검증').waitFor()
   await nav(p,'KPI 관리')
+  await click(p,'새 KPI / 업무')
   await click(p,'휴지통')
   await click(p,'복원')
   await p.locator('#kpiRegistry').getByText('RF 실험',{exact:false}).first().waitFor()
@@ -470,22 +476,16 @@ test('task schedule sorting, missing dates and edits', {timeout:60000}, async t=
   const p=await open(await browser.newContext())
   const password=randomUUID()
   await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
+  await newKpi(p,{no:'30',area:'R1',title:'일정 관리'})
+  for(const [title,start_on,expected_end_on] of [['A','',''],['B','2026-11-15','2026-11-23'],['C','2026-11-12','2026-11-27']])
+    await newTask(p,'30',{title,start_on,expected_end_on})
   await nav(p,'KPI 관리')
-  await click(p,'KPI 추가')
-  for(const [key,v] of Object.entries({no:'30',area:'R1',title:'일정 관리'})) await field(p,key).fill(v)
-  await submit(p)
-  for(const [name,start,end] of [['A','',''],['B','2026-11-15','2026-11-23'],['C','2026-11-12','2026-11-27']]){
-    await click(p,'업무 추가')
-    await field(p,'title').fill(name)
-    await field(p,'start_on').fill(start)
-    await field(p,'expected_end_on').fill(end)
-    await submit(p)
-    await p.locator('#kpiRegistry li').nth('ABC'.indexOf(name)).waitFor()
-  }
+  await click(p,'합쳐서 보기')
+  await p.locator('.taskCard').nth(2).waitFor()
   const orders={start_on:'CBA','-start_on':'BCA',expected_end_on:'BCA','-expected_end_on':'CBA'}
   for(const [sort,expect] of Object.entries(orders)){
     await p.selectOption('#kpiTaskSort',sort)
-    assert.equal((await p.locator('#kpiRegistry li').allTextContents()).map(t=>t[0]).join(''),expect)
+    assert.equal((await p.locator('.taskTitle').allTextContents()).join(''),expect)
   }
   await p.reload()
   await nav(p,'전체 업무')
@@ -498,8 +498,189 @@ test('task schedule sorting, missing dates and edits', {timeout:60000}, async t=
   await click(p,'업무 정보 수정')
   await field(p,'expected_end_on').fill('2026-12-10')
   await submit(p)
-  await dialog(p).getByText(/예상 종료 2026-12-10/).waitFor()
-  await close(p)
+  await fact(p,'예상 종료일').filter({hasText:'2026-12-10'}).waitFor()
+  await nav(p,'전체 업무')
+  await p.locator('#workspaceTasks .name').nth(2).waitFor()
+  // The list keeps its sorting after a visit to the detail page.
   assert.equal((await p.locator('#workspaceTasks .name').allTextContents()).join(''),'ACB')
+  assert.deepEqual(errors,[])
+})
+
+test('KPI registered with first tasks, shared filters, period history and the full editor', {timeout:60000}, async t=>{
+  const {browser,open,errors,url}=await workspaceFixture(t)
+  const p=await open(await browser.newContext())
+  const password=randomUUID()
+  await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
+  await nav(p,'KPI 관리')
+  await click(p,'새 KPI / 업무')
+  await click(p,'새 KPI 과제 등록')
+  for(const [key,v] of Object.entries({no:'41',area:'R1',title:'초기 업무 등록',default_호기:'E1'})) await field(p,key).fill(v)
+  const first=p.locator('[data-first=title]')
+  await first.fill('같은 이름')
+  await click(p,'업무 행 추가')
+  await first.nth(1).fill('같은 이름')
+  // Adding a row must not submit the form.
+  assert.equal(await p.evaluate(()=>workspaceApi.kpis().then(rows=>rows.length)),0)
+  await submit(p)
+  // The KPI and first row are saved. Only the duplicate stays for correction.
+  await p.locator('#createError').filter({hasText:'이미 같은 이름'}).waitFor()
+  assert.equal(await first.count(),1)
+  await first.fill('두 번째 업무')
+  await submit(p)
+  await p.locator('#kpiTasks').getByText('두 번째 업무').waitFor()
+  assert.equal(await p.locator('#kpiTasks .taskLine').count(),2)
+
+  await nav(p,'KPI 관리')
+  await p.locator('.taskCard').nth(1).waitFor()
+  await p.fill('#boardQuery','두 번째')
+  assert.equal(await p.locator('.taskCard').count(),1)
+  await click(p,'KPI 계층 표')
+  assert.equal(await p.locator('.treeTable tbody tr').count(),2)
+  await p.fill('#boardQuery','')
+  await p.locator('.treeTable').getByText('같은 이름').click()
+  await click(p,'이 업무에 활동 추가')
+  await click(p,'전체 화면 편집')
+  const editor=p.locator('.editor')
+  await editor.getByLabel('호기 a',{exact:true}).waitFor()
+  assert.equal(await editor.getByLabel('호기 a',{exact:true}).inputValue(),'E1')
+  await editor.locator('textarea').first().fill('첫 줄')
+  await editor.locator('textarea').first().press('End')
+  await editor.locator('textarea').first().press('Enter')
+  await p.keyboard.type('둘째 줄 <b>')
+  // Turning conditions off keeps the typed values until the row is published.
+  await editor.getByLabel('호기 a',{exact:true}).fill('E7')
+  const conditions=editor.getByRole('switch',{name:'분석 조건 입력'})
+  await conditions.click()
+  await conditions.click()
+  assert.equal(await editor.getByLabel('호기 a',{exact:true}).inputValue(),'E7')
+  await editor.locator('textarea').first().press('Control+Enter')
+  await click(p,'확정하고 공개')
+  const card=p.locator('.recordCard').filter({hasText:'둘째 줄 <b>'})
+  await card.waitFor()
+  await p.goto(url+'#history')
+  await p.reload()
+  await nav(p,'기간별 이력')
+  await p.locator('#periodRecords').getByText('둘째 줄 <b>').waitFor()
+  await click(p,'KPI별 보기')
+  await p.locator('#periodRecords h2').getByText('#41').waitFor()
+  await click(p,'직접 지정')
+  await p.getByLabel('시작일').fill('2020-01-01')
+  await p.getByLabel('종료일').fill('2020-01-31')
+  await p.locator('#periodRecords').getByText('이 기간에 확정된 기록이 없어요.').waitFor()
+  await p.goto(url.replace('workspace','account'))
+  await p.locator('aside').getByText('전체 업무').click()
+  await p.locator('#workspaceTasks .name').nth(1).waitFor()
+  // Excel export stays off unless the server was started with the option.
+  await nav(p,'기간별 이력')
+  assert.equal(await p.getByText('Excel 내보내기').count(),0)
+  assert.equal(await p.evaluate(()=>workspaceApi.exportFile({kind:'kpi',no:'41'}).then(r=>r.status)),403)
+  // Only the deliberate duplicate and the blocked export were refused.
+  assert.equal(errors.length,2)
+  assert.match(errors[0],/400.*kpi-tasks$/)
+  assert.match(errors[1],/403.*export$/)
+})
+
+test('several comparison targets, co-participants, text blocks and Excel export', {timeout:60000}, async t=>{
+  const {browser,open,errors,url}=await workspaceFixture(t,['--allow-export'])
+  const p=await open(await browser.newContext({acceptDownloads:true}))
+  const password=randomUUID()
+  await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
+  await p.locator('#homeMetrics').getByText('Excel 이관 검토 대기').waitFor()
+  await p.goto(url.replace('workspace','account'))
+  for(const [login,name,area] of [['lee','이','R1'],['kim','김','R2']]){
+    await click(p,'새 사용자 등록')
+    await account(p,'create',{login,name,role:'작성자',area,password})
+    await p.locator('[data-member]').filter({hasText:login}).waitFor()
+  }
+  await p.goto(url)
+  await newKpi(p,{no:'41',area:'R1',title:'다중 비교',default_호기:'E1'})
+  await click(p,'하위 업무 추가')
+  await field(p,'title').fill('세 호기 비교')
+  await p.locator('#memberOptions').getByText('이',{exact:true}).click()
+  assert.equal(await p.locator('#memberOptions label').count(),1)
+  await submit(p)
+  await fact(p,'업무 참여자').filter({hasText:'관리, 이'}).waitFor()
+
+  await click(p,'이 업무에 활동 추가')
+  await click(p,'전체 화면 편집')
+  const editor=p.locator('.editor'), body=editor.locator('textarea').first()
+  // A late task list must not take the focus from someone who is already typing.
+  await click(p,'Daily로 돌아가기')
+  await p.route('**/kpis',async route=>{
+    await new Promise(done=>setTimeout(done,400))
+    await route.continue()
+  },{times:1})
+  const late=p.waitForResponse('**/kpis')
+  await click(p,'전체 화면 편집')
+  await body.focus()
+  await late
+  await p.locator('.crumbs').getByText('#41').waitFor()
+  assert.ok(await body.evaluate(field=>field===document.activeElement))
+  const cell=name=>editor.getByLabel(name,{exact:true})
+  await body.fill('=합계 확인')
+  await body.press('Enter')
+  await p.keyboard.type('/fab')
+  assert.equal(await p.locator('#blockMenu').count(),0)
+  await body.press('Enter')
+  await p.keyboard.type('/')
+  await p.locator('#blockMenu').waitFor()
+  await p.keyboard.press('ArrowDown')
+  await p.keyboard.press('ArrowDown')
+  await p.keyboard.press('Enter')
+  await p.keyboard.type('전극 점검')
+  assert.equal(await body.inputValue(),'=합계 확인\n/fab\n- 전극 점검')
+  await editor.locator('.blockBar').getByText('체크리스트').click()
+  await p.keyboard.type('재측정')
+  assert.match(await body.inputValue(),/점검\n□ 재측정$/)
+
+  await click(p,'호기 비교')
+  await cell('호기 b').fill('E2')
+  await click(p,'비교 대상 추가')
+  // A copied target is not a comparison until a value differs.
+  await editor.locator('[data-condition-state="2"]').getByText('대상 B와 같습니다.').waitFor()
+  await click(p,'확정(발행) · 참여자 공개')
+  await editor.locator('#dailyError').waitFor()
+  await cell('호기 c').fill('E3')
+  await click(p,'비교 대상 추가')
+  await cell('호기 d').fill('E4')
+  await p.getByRole('button',{name:'대상 C 삭제'}).or(p.locator('[title="대상 C 삭제"]')).first().click()
+  assert.equal(await cell('호기 c').inputValue(),'E4')
+  await p.evaluate(()=>navigator.locks.request(draftPrefix,()=>{}))
+  await p.reload()
+  await nav(p,'임시 저장')
+  await p.locator('main').getByText('E1 / E2 / E4',{exact:false}).first().waitFor()
+  await nav(p,'Daily')
+  await click(p,'이 행 확정하기')
+  await click(p,'확정하고 공개')
+  await p.locator('.recordCard').getByText('A · E1 / B · E2 / C · E4',{exact:false}).waitFor()
+
+  await nav(p,'기간별 이력')
+  await p.getByLabel('기록 범위').selectOption('author')
+  await p.locator('#periodRecords').getByText('분석 조건 비교 (대상 3개)').waitFor()
+  const [file]=await Promise.all([p.waitForEvent('download'),click(p,'Excel 내보내기')])
+  assert.match(file.suggestedFilename(),/^DeepFlow_.*\.xlsx$/)
+  const row=execFileSync(process.env.DFPY || 'python',['-c',
+    'import sys,json,openpyxl; r=list(openpyxl.load_workbook(open(sys.argv[1],"rb")).active.values); print(json.dumps([len(r),dict(zip(r[0],map(str,r[1])))]))',
+    await file.path()],{cwd:join(__dirname,'../..'),windowsHide:true,encoding:'utf8'})
+  const [count,values]=JSON.parse(row)
+  assert.equal(count,2)
+  assert.equal(values['호기'],'E1 / E2 / E4')
+  assert.match(values['수행 내용'],/^=합계 확인\n/)
+
+  await nav(p,'KPI 관리')
+  await p.locator('.taskCard').getByText('활동 1',{exact:false}).waitFor()
+  const other=await open(await browser.newContext())
+  await account(other,'login',{login:'lee',password})
+  await account(other,'password',{current:password,password:password+'x',confirm:password+'x'})
+  await account(other,'login',{login:'lee',password:password+'x'})
+  await nav(other,'전체 업무')
+  await click(other,'세 호기 비교')
+  // The co-participant can edit the task but has no export button.
+  await click(other,'업무 정보 수정')
+  await close(other)
+  await nav(other,'기간별 이력')
+  await other.getByLabel('기록 범위').selectOption('author')
+  await other.locator('#periodRecords').getByText('이 기간에 확정된 기록이 없어요.').waitFor()
+  assert.equal(await other.getByText('Excel 내보내기').count(),0)
   assert.deepEqual(errors,[])
 })

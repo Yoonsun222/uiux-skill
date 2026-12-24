@@ -172,6 +172,11 @@ class Accounts:
     def members(self, user):
         return {r[0] for r in self.db.execute("SELECT task_id FROM task_member WHERE account_id=?", (user["id"],))}
 
+    def candidates(self, area):
+        """People who could edit a task in this area."""
+        return [dict(r) for r in self.db.execute(
+            "SELECT id,name,area FROM account WHERE active=1 AND role<>'조회자' AND area IN ('*',?) ORDER BY name", (area,))]
+
     def visible(self, user, kind, key):
         if kind == "task":
             row = self.db.execute("SELECT area FROM task WHERE id=?", (key,)).fetchone()
@@ -195,6 +200,10 @@ class Accounts:
         if action == "workspace-tasks":
             favorites = {r[0] for r in self.db.execute(
                 "SELECT task_id FROM task_favorite WHERE account_id=?", (user["id"],))}
+            people = {}
+            for task_id, name in self.db.execute("SELECT m.task_id,a.name FROM task_member m "
+                    "JOIN account a ON a.id=m.account_id WHERE a.active=1 ORDER BY a.name"):
+                people.setdefault(task_id,[]).append(name)
         result = []
         for row in rows:
             if user["area"] not in ("*", row["area"]):
@@ -208,6 +217,7 @@ class Accounts:
                 row["can_edit"] = row.get("task_id", row.get("id")) in members
                 if action == "workspace-tasks":
                     row["favorite"] = row["id"] in favorites
+                    row["members"] = people.get(row["id"],[])
             result.append(row)
         return result
 
@@ -249,7 +259,14 @@ class Accounts:
             return save_kpi_management(self.db, dict(data,actor=actor))
         if action == "kpi-tasks":
             self.visible(user,"kpi",data["kpi_no"])
-            return add_kpi_task(self.db,data,creator=user["id"],actor=actor)
+            chosen = data.get("members") or []
+            if not isinstance(chosen,list) or any(type(key) is not int for key in chosen):
+                raise ValueError("공동 참여자를 확인하세요.")
+            area = self.db.execute("SELECT area FROM kpi WHERE no=?", (data["kpi_no"],)).fetchone()[0]
+            members = [person for person in self.candidates(area) if person["id"] in chosen]
+            if len(members) != len(set(chosen)):
+                raise ValueError("공동 참여자는 이 업무 영역의 활성 작성자 중에서 선택하세요.")
+            return add_kpi_task(self.db,data,creator=user["id"],actor=actor,members=members)
         members = self.members(user)
         if action == "workspace-revise":
             require(self.record(user,data["id"]) in members)

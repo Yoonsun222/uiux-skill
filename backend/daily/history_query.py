@@ -7,6 +7,7 @@ from datetime import date, timedelta
 
 from backend.daily.daily_records import workspace_history
 from backend.daily.conditions import DIMENSIONS, matches_dimension
+from backend.migration.people import names
 
 PAGE_SIZE = 100
 FIELDS = ("task", "body", "observation", "result", "next_action", "area", "author",
@@ -22,10 +23,15 @@ def matcher(params):
         parts = [part.strip() for part in raw.lower().split(",") if part.strip()]
         if parts:
             dimensions[key] = parts
-    if not terms and mode < 0 and not dimensions and scope != 1:
+    author, member = params.get("author"), params.get("member")
+    if not terms and mode < 0 and not dimensions and scope != 1 and not author and not member:
         return None
 
     def matches(row):
+        if author and row.get("author") != author:
+            return False
+        if member and row.get("author") != member and member not in names(row.get("owners") or ""):
+            return False
         if mode >= 0 and mode != row.get("mode"):
             return False
         conditions = row.get("conditions", {})

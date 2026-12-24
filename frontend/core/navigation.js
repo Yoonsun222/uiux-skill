@@ -7,17 +7,64 @@ function go(p, showDemoTasks = false){
     location.assign('./?from=workspace');
     return;
   }
-  dlg.close();if(!$('#veil').hidden)menu();page=p;focusId=-1;tab=filter=0;render();scrollTo(0,0);if(p==4)$('#query').focus();if(connectedWorkspace && p===1) loadApproved();if(connectedWorkspace && p===2) loadKpis();if(connectedWorkspace && p===1 && !readOnly) loadDailyTasks();if(connectedWorkspace && p===3 && !demoTaskView) loadWorkspaceTasks();if(connectedWorkspace && p===0) loadHome();}
-const marks=["<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path fill=\"#594CEE\" d=\"M4 3H19a17 17 0 0 1 0 34h-3v-9h3a8 8 0 0 0 0-16h-6v11H4Z\"/><circle cx=\"8.5\" cy=\"32.5\" r=\"4.5\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path transform=\"rotate(0 20 20)\" fill=\"#594CEE\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(90 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(180 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/><path transform=\"rotate(270 20 20)\" fill=\"#171C38\" d=\"M21.5 18.5V13A11 11 0 0 1 32.5 2H38v5.5a11 11 0 0 1-11 11Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><path d=\"M1 32 12 8h8L9 32Z M12 32 23 8h8L20 32Z\" fill=\"#594CEE\"/><path fill=\"#171C38\" d=\"m23 32 7-15h8l-7 15Z\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><g stroke-width=\"3.8\" fill=\"none\" stroke-linejoin=\"round\"><path stroke=\"#171C38\" d=\"m3 25 17-10 17 10-17 10Z\"/><path stroke=\"#594CEE\" fill=\"white\" d=\"M3 15 20 5l17 10-17 10Z\"/></g></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><circle cx=\"8\" cy=\"8\" r=\"2.2\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"8\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"8\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"8\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"20\" cy=\"20\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"32\" cy=\"20\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"8\" cy=\"32\" r=\"4.9\" fill=\"#594CEE\"/><circle cx=\"20\" cy=\"32\" r=\"3.4\" fill=\"#171C38\"/><circle cx=\"32\" cy=\"32\" r=\"2.2\" fill=\"#171C38\"/></svg>", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 40 40\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"36\" rx=\"11\" fill=\"#171C38\"/><path fill=\"white\" d=\"M9 11h13v5h-8v4h6v5h-6v6H9z\"/><path d=\"M27 16q0 7 7 7-7 0-7 8 0-8-7-8 7 0 7-7\" fill=\"#aaa4ff\"/></svg>"];
-function nav(){document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100)
-let labels=['워크스페이스','','업무 관리','','','개인 보관함','','데이터','']
-$('aside').innerHTML=`<div class="brand" title="로고 선택" tabindex="0" role="button" onclick="go(8)" onkeydown="if(event.key===&quot;Enter&quot;)go(8)">${marks[db.mark||0]}<span>DeepFlow</span></div>`+names.map((n,i)=>(i===8?'<div class="bottom">':'')+(labels[i]?'<div class="group">'+labels[i]+'</div>':'')+B(ic(['home','cal','chart','list','search','star','edit','up','settings'][i])+'<span>'+n+'</span>'+(i===6?'<b>'+db.drafts.length+'</b>':''),'go('+i+')','nav '+(i===page?'on':''),n)).join('')+'<small style="display:block;margin:10px 12px">v6.2 · '+(connectedWorkspace?'로컬 SQLite':local?'로컬 데모':'일시 저장')+'</small></div>'
-$('header').innerHTML=`<div class="flex">${I('menu','menu()','메뉴','mobile small')}${I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop small')}<b>${account ? esc(account.area==='*'?'전체 영역':account.area) : '장비 A'}</b><span class="hide muted"> ${ic('right')} ${names[page]}</span></div><div class="flex"><span class="sq avatar c2">${esc(workspaceActor()[0])}</span><b class="hide">${esc(connectedWorkspace ? workspaceActor() : "분석자 A")}</b>${account ? '<a class="btn" href="account">계정</a>' : ''}</div>`
+  dlg.close();
+  if(!$('#veil').hidden) menu();
+  page = p;
+  focusId = -1;
+  tab = filter = 0;
+  render();
+  scrollTo(0,0);
+  if(p===4) $('#query').focus({preventScroll:true});
+  if(!connectedWorkspace) return;
+  if(p===0) loadHome();
+  if(p===1){ loadApproved(); if(!readOnly) loadDailyTasks(); }
+  if(p===2) loadKpis();
+  if(p===3 && !demoTaskView) loadWorkspaceTasks();
+  if(p===9) loadPeriod();
+  if(p===10) loadKpiDetail();
+  if(p===11) loadTaskDetail();
+  if(p===12 || p===13) loadCreateOptions();
+  if(p===14) loadEditor();
 }
-const title=(s,sub='',a=B(ic('plus')+'새 기록','add(-1,today)','pri'))=>`<div class="between pageTitle"><div><h1>${s}</h1>${sub?'<small>'+sub+'</small>':''}</div><div class="row">${a}</div></div>`
+// Detail pages keep their parent selected in the sidebar.
+const parentPage = {10:2, 11:3, 12:2, 13:3, 14:1};
+const dateLabel = d => d + ' (' + weekday(d) + ')';
+
+function nav(){
+  document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100);
+  $('aside').innerHTML = shellAside(account, parentPage[page] ?? page, {drafts:db.drafts.length});
+  $('header').innerHTML = '<div class="flex grow">' + I('menu','menu()','메뉴','mobile') +
+    I('panel','db.collapsed=!db.collapsed;save();nav()','메뉴 접기 또는 펼치기','desktop') + topbarContext() + '</div>' +
+    '<div class="flex">' + topbarActions() + (account ? '<a class="btn" href="account">계정</a>' : '') + '</div>';
+}
+
+function topbarContext(){
+  if (page === 1) return dailyDatePicker();
+  if (page === 14) return editorCrumbs();
+  const board = page === 2 && connectedWorkspace;
+  return '<span class="chip line hide">' + esc(account ? (account.area === '*' ? '전체 영역' : account.area) : '장비 A') + '</span>' +
+    '<label class="search">' + ic('search') + (board ?
+      '<input id="boardQuery" type="search" aria-label="보드 검색" placeholder="KPI 번호, 업무명, 조건, 담당자로 좁히기" value="' + esc(boardFilter.q) + '" oninput="boardFilter.q=this.value;renderKpiRows()">' :
+      '<input id="query" type="search" aria-label="검색어" placeholder="업무명, 키워드 또는 KPI 번호 검색" value="' + esc(page === 4 ? search.q : '') +
+      '" oninput="if(page===4){search.q=this.value;results()}" onkeydown="if(event.key===\'Enter\'&&!event.isComposing&&page!==4)searchFromHeader(this.value)">') + '</label>';
+}
+
+function topbarActions(){
+  if ((page === 1 && !readOnly) || page === 14) return draftStatusPill();
+  return '<time class="hide">' + dateLabel(today) + '</time>' +
+    (readOnly ? '' : B(ic('plus') + '새 Daily 활동 작성', 'add(-1,connectedWorkspace?localWorkDate():today)', 'pri'));
+}
+
+function searchFromHeader(value){
+  search = {...clone(defaults), q:value};
+  go(4);
+}
+const title=(s,sub='',a='',rule='')=>`<div class="pageTitle ${rule}"><div><h1>${s}</h1>${sub?'<small>'+sub+'</small>':''}</div>${a?'<div class="row">'+a+'</div>':''}</div>`
+const crumbs = items => '<nav class="crumbs" aria-label="현재 위치">' + items.map(([label,action]) =>
+  action ? B(label,action) : '<span class="mono">' + label + '</span>').join(ic('right')) + '</nav>';
 function closeModal(){
-  // After a task save, only the read-only history request is still pending.
-  if(publishing && !dlg.querySelector('#taskRecords'))return;
-  if(editing&&JSON.stringify(temp)!=JSON.stringify(draft(temp.id))&&!confirm('적용하지 않은 상세 설정을 버릴까요?'))return;editing=false;dlg.close()}
+  if(publishing) return;
+  dlg.close();
+}
 dlg.addEventListener('cancel',e=>{e.preventDefault();closeModal()})
-function modal(n,h,f=''){dlg.innerHTML=`<section><div class="between"><h2>${n}</h2>${I('x','closeModal()','닫기')}</div>${h}<p id="err" role="alert" style="color:#a44524"></p></section>${f?'<footer>'+f+'</footer>':''}`;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
+function modal(n,h,f=''){dlg.innerHTML=`<div class="dialogHead"><h2>${n}</h2>${I('x','closeModal()','닫기')}</div><section>${h}<p id="err" role="alert"></p></section>${f?'<footer>'+f+'</footer>':''}`;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}

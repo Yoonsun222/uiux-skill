@@ -3,22 +3,49 @@ function canCompare(mode, index) {
   return (index < 2 && mode === index + 1) || (mode === 3 && index < 4)
 }
 
+// Target A is the baseline. Older drafts hold only a and b; further targets go to more.
+const maxTargets = 8
+const targetName = (i) => String.fromCharCode(65 + i)
+
+function conditionTargets(c) {
+  return c.mode ? [c.a, c.b, ...(c.more || [])] : [c.a]
+}
+
 function conditionSets(c) {
   if (!c) return []
-  return (c.mode ? [c.a, c.b] : [c.a]).map((values) =>
+  return conditionTargets(c).map((values) =>
     Object.fromEntries(fields.map((name, i) => [name, values[i] ?? ''])),
   )
 }
 
 function value(c, i) {
   if (!c) return '—'
-  return c.mode && c.a[i] !== c.b[i] ? c.a[i] + ' / ' + c.b[i] : c.a[i]
+  return [...new Set(conditionTargets(c).map((values) => values[i] || ''))].join(' / ')
 }
 
 function conditionText(c) {
   if (!c) return '조건 없음'
-  const parts = fields.flatMap((key,i)=>c.a[i] || c.b[i] ? [key+' '+value(c,i)] : [])
-  return parts.length ? [modes[c.mode], ...parts].join(' · ') : '필요한 조건만 입력하세요.'
+  const parts = fields.flatMap((key,i)=>conditionTargets(c).some(values=>values[i]) ? [key+' '+value(c,i)] : [])
+  return parts.length ? [modes[c.mode] + (c.more?.length ? ' (' + conditionTargets(c).length + '개 대상)' : ''), ...parts].join(' · ') : '필요한 조건만 입력하세요.'
+}
+
+// Same rule as the server: differing values must be filled in and no two targets may match.
+function conditionProblem(c) {
+  if (!c?.mode) return ''
+  const targets = conditionTargets(c)
+  const changed = fields.map((_, i) => i).filter((i) => targets.some((values) => (values[i] || '') !== (c.a[i] || '')))
+  if (targets.some((values) => changed.some((i) => !values[i]))) return '비교할 항목의 값을 모든 대상에 입력하세요.'
+  const keys = targets.map((values) => JSON.stringify(changed.map((i) => values[i].toLowerCase())))
+  if (new Set(keys).size < keys.length) return '비교할 항목에 대상마다 서로 다른 값을 입력하세요.'
+  return ''
+}
+
+function conditionsFromRecord(record) {
+  const sets = record.condition_sets?.length ? record.condition_sets : [record.conditions || {}]
+  const targets = sets.map((set) => fields.map((key) => set[key] || ''))
+  if (!targets.flat().some(Boolean)) return null
+  const [a, b = [...a], ...more] = targets
+  return { mode: sets[1] ? record.mode || 0 : 0, a, b, ...(more.length ? { more } : {}) }
 }
 
 function defaultsForTask(task) {
@@ -31,7 +58,7 @@ function matchesCondition(c, index, filter) {
   const terms = filter.toLowerCase().split(',').map(term => term.trim()).filter(Boolean)
   if (!terms.length) return true
   if (!c) return false
-  const values = (c.mode ? [c.a, c.b] : [c.a]).map(side => (side[index] || '').toLowerCase())
+  const values = conditionTargets(c).map(side => (side[index] || '').toLowerCase())
   return terms.every(term => values.some(value => value.includes(term)))
 }
 

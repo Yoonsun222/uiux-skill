@@ -1,27 +1,51 @@
-function applyAccountView(){
-  if(!account) return;
-  if(account.role !== '관리자') document.querySelector('aside [title="자료 가져오기"]')?.remove();
-  if(!readOnly) return;
-  main.querySelectorAll('button[onclick^="add("]').forEach(button=>button.remove());
-  if(page===1){
-    const sheet=main.querySelector('.sheetwrap');
-    sheet?.previousElementSibling?.remove();
-    sheet?.nextElementSibling?.remove();
-    sheet?.remove();
-    const status=document.querySelector('#dailyTaskStatus');
-    if(status) status.textContent='';
+const pages = [home,daily,kpi,allTasks,explore,favorites,drafts,review,settings,historyPeriod,kpiDetail,taskDetail,kpiCreate,taskCreate,editorPage];
+
+function render() {
+  document.body.dataset.page = page;
+  nav();
+  main.innerHTML = pages[page]();
+  if (page === 4) results();
+  if (page === 5 && connectedWorkspace) loadWorkspaceTasks();
+  if (page === 8 && account?.role === '관리자') loadBackups();
+  if (page === 9) showPeriod();
+  if (page === 11) drawTaskRecords();
+  if (page === 14 && connectedWorkspace) showEditorHistory();
+  if (page === 1) {
+    displayApproved();
+    if ($('#selectAll')) updateDraftSelection();
   }
 }
-function render(){document.body.dataset.page=page;nav();main.innerHTML=[home,daily,kpi,allTasks,explore,favorites,drafts,review,settings][page]();applyAccountView();if(page===5 && connectedWorkspace)loadWorkspaceTasks();if(page===8 && account?.role==="관리자")loadBackups();if(page===4)results();else if(page===1){
-  displayApproved();
-  if(main.querySelector('.entry thead input')) updateDraftSelection();
-}}
-document.addEventListener('keydown',e=>{if(dlg.open||e.isComposing)return;if(e.key==='/'&&!e.target.matches('input,textarea,select')){e.preventDefault();go(4)}
-if(e.key==='Escape' && $('aside').classList.contains('open'))menu();
-if(e.target.closest('.entry')&&e.key==='Enter'&&!e.shiftKey&&e.target.matches('textarea')){e.preventDefault();if(e.ctrlKey||e.metaKey)confirmShare(e.target.closest('tr').id.slice(1));else e.target.blur()}})
+
+document.addEventListener('keydown', e => {
+  if (dlg.open || e.isComposing) return;
+  if (e.key === '/' && !e.target.matches('input,textarea,select')) {
+    e.preventDefault();
+    const field = $('#query') || $('#boardQuery');
+    if (field) field.focus();
+    else go(4);
+  }
+  if (e.key === 'Escape' && $('aside').classList.contains('open')) menu();
+  const card = e.target.closest('[data-draft]');
+  if (card && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    confirmShare(card.dataset.draft);
+  }
+});
+document.addEventListener('click', e => {
+  for (const open of document.querySelectorAll('details.menu[open]')) if (!open.contains(e.target)) open.open = false;
+});
 window.addEventListener('resize',()=>document.body.classList.toggle('collapsed',db.collapsed&&innerWidth>1100))
-if(!connectedWorkspace && location.hash==='#explore') page=4
-if(!connectedWorkspace && location.hash==='#favorites') page=5
-save()
-render()
-if (connectedWorkspace && page===0) loadHome();
+
+// Account and import pages link back with a page name in the hash.
+const startPage = shellGroups.flatMap(([,items]) => items).find(item => '#' + item[3] === location.hash)?.[2];
+const openLog = location.hash === '#log';
+if (location.hash) history.replaceState(null,'',location.pathname + location.search);
+save();
+if (openLog && account?.role === '관리자') {
+  go(8);
+  openActivityLog();
+} else if (Number.isInteger(startPage) && startPage !== 7) go(startPage);
+else {
+  render();
+  if (connectedWorkspace) loadHome();
+}

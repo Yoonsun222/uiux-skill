@@ -1,42 +1,57 @@
 function homeShortcuts() {
-  const shortcuts = [
-    ['진행 중인 업무', T.filter(task => task.s === 0).length, 'openActiveTasks()'],
-    ['작성 중인 초안', db.drafts.length, 'go(6)'],
-    ['오늘의 활동 기록', L.filter(log => log.d === today).length, 'openTodayRecords()']
-  ];
-  return shortcutButtons(shortcuts);
+  return metricCards([
+    ['진행 중인 업무', 'list', T.filter(task => task.s === 0).length, '', 'openActiveTasks()'],
+    ['작성 중인 초안', 'edit', db.drafts.length, '', 'go(6)'],
+    ['오늘의 활동 기록', 'daily', L.filter(log => log.d === today).length, '', 'openTodayRecords()']
+  ]);
 }
 
-function shortcutButtons(shortcuts) {
-  return '<nav class="homeShortcuts" aria-label="업무 바로가기">' +
-    shortcuts.map(([label, count, action], index) =>
-      B('<span class="shortcutIcon">' + ic(['list','edit','cal'][index]) + '</span><span>' + label + '</span><strong>' + count + '<small>건</small></strong>' + ic('right'), action)
-    ).join('') + '</nav>';
+function metricCards(cards) {
+  return '<nav class="metrics" aria-label="업무 바로가기">' + cards.map(([label,icon,count,note,action]) =>
+    B('<span class="metricLabel">' + label + ic(icon) + '</span><span class="metricValue"><strong>' + count + '건</strong><small>' + note + '</small></span>',action,'metric')
+  ).join('') + '</nav>';
 }
+
 function home() {
   if (!connectedWorkspace) return workspace();
-  const label = new Intl.DateTimeFormat('ko-KR', {dateStyle:'full'}).format(new Date(today + 'T00:00:00'));
-  return title('오늘의 업무', ic('cal') + esc(label), B(ic('edit')+'새 기록','add(-1,localWorkDate())','pri')) +
-    '<div id="liveHomeShortcuts">' + shortcutButtons([['작성 중인 초안', db.drafts.length, 'go(6)']]) + '</div>' +
-    '<section class="panel top" id="homeWork" aria-live="polite">SQLite 업무와 기록을 불러오는 중…</section>';
+  return title('공정 분석 워크스페이스 홈','오늘 작성 중인 초안과 참여 중인 업무를 확인하고 바로 기록을 이어갑니다.') +
+    '<div id="homeMetrics">' + homeMetrics() + '</div>' +
+    '<div class="split"><section class="panel flush" id="homeWork" aria-live="polite"><p class="pad muted">업무와 기록을 불러오는 중…</p></section>' +
+    '<div class="stack"><section class="panel flush" id="homeFeed"></section><section class="panel stack tightStack" id="homeConditions"></section></div></div>';
 }
 
-function openAllTasksFromHome() {
-  go(3);
+function homeMetrics(tasks = [], kpis = [], records = [], pending = null) {
+  const mine = tasks.filter(myTask);
+  const count = status => mine.filter(task => task.status === status).length;
+  const open = kpis.filter(kpi => !kpi.closed_on);
+  const weekEnd = day(today, 6 - (new Date(today).getUTCDay() + 6) % 7);
+  const due = open.filter(kpi => kpi.due_on && kpi.due_on <= weekEnd).length;
+  const written = records.filter(row => row.author === workspaceActor()).length;
+  const drafts = db.drafts.filter(row => row.d === today).length;
+  return metricCards([
+    ['오늘 내 Daily 기록','daily',written,'확정됨 · 임시초안 ' + drafts + '건','openTodayRecords()'],
+    ['진행 중 KPI','flag',open.length,due ? '이번 주까지 목표 기한 ' + due + '건' : '이번 주 기한 없음','go(2)'],
+    ['내 담당 업무','list',mine.length,'진행 ' + count('진행 중') + ' · 대기 ' + count('대기') + ' · 미착수 ' + count('미착수'),'openMyTasks()'],
+    pending !== null ? ['Excel 이관 검토 대기','up',pending,pending ? '원문 대조와 승인 필요' : '검토할 조각 없음','go(7)'] :
+    ['오늘 확정된 팀 활동','done',records.length,'열람 가능한 업무 기준','openTodayRecords()']
+  ]);
 }
 
 function workspaceActor() {
   return account?.name || '분석자 A';
 }
 
-function myActiveTask(task) {
-  return task.status === '진행 중' && task.assignee === workspaceActor() && !task.closed_on;
+function myTask(task) {
+  return task.assignee === workspaceActor() && task.status !== '완료' && !task.closed_on;
 }
 
-function openMyActiveTasks() {
+function myActiveTask(task) {
+  return task.status === '진행 중' && myTask(task);
+}
+
+function openMyTasks() {
+  taskView = {workspaceTaskScope:'mine'};
   go(3);
-  const scope = $('#workspaceTaskScope');
-  if (scope) scope.value = 'mine';
 }
 
 function todayDraft(id, workDate) {
@@ -47,64 +62,97 @@ function startHomeDaily(id) {
   const workDate = localWorkDate();
   if (workDate !== today) return go(0);
   const task = workspaceTasks.find(item => item.id === id);
-  if (!task || !myActiveTask(task) || !task.kpi_title) return;
-  const existing = todayDraft(id, workDate);
+  if (task && myTask(task) && task.kpi_title) beginDaily(task, workDate);
+}
+
+// Resume the day's draft for this task unless a separate row is requested.
+function beginDaily(task, workDate = localWorkDate(), separate = false) {
+  const existing = !separate && todayDraft(task.id, workDate);
   if (existing) return resume(existing.id);
-  const row = {...blank(-1, workDate), taskId:id, taskTitle:task.title, c:defaultsForTask(task), who:workspaceActor(), members:workspaceActor()};
+  const source = task.effective ? task : dailyTask({taskId:task.id});
+  const row = {...blank(-1, workDate), taskId:task.id, taskTitle:task.title, c:defaultsForTask(source), who:workspaceActor(), members:workspaceActor()};
   db.drafts.unshift(row);
   save();
   resume(row.id);
 }
 
-function homeDailyList(mine, records, workDate) {
-  const written = new Set(records.filter(row => row.author === workspaceActor() &&
-    row.work_date === workDate).map(row => row.task_id));
-  const pending = [], complete = [], unlinked = [], viewing = [];
-  for (const task of mine) {
-    const id = Number(task.id);
-    const done = written.has(id);
-    const draft = todayDraft(id, workDate);
-    const group = !task.kpi_title ? unlinked : task.can_edit === false ? viewing : done ? complete : pending;
-    const info = [task.area, task.kpi_title && '#' + task.kpi_no, task.next_plan && '다음 계획 · ' + task.next_plan];
-    const action = group === unlinked ? tag('KPI 미연결') : group === viewing ? tag('조회 전용') :
-      (done ? tag('작성 완료') : '') + (draft || !done ?
-        B(draft ? '이어서 작성' : 'Daily 작성', 'startHomeDaily(' + id + ')', 'btn') : '');
-    group.push('<div class="homeDailyRow"><div>' + B(esc(task.title), 'openWorkspaceTask(' + id + ')', 'name') +
-      '<small>' + esc(info.filter(Boolean).join(' · ')) + '</small></div>' + action + '</div>');
-  }
-  const total = pending.length + complete.length;
-  return (total ? '<div class="between dailyMeter"><b>오늘의 Daily</b><span>' + complete.length + ' / ' + total +
-    '건 완료</span></div><progress aria-label="오늘 내 Daily 작성" value="' + complete.length + '" max="' + total + '"></progress>' +
-    (pending.length ? '<h3>미작성 ' + pending.length + '건</h3>' + pending.join('') : '<p>오늘의 Daily를 모두 작성했어요.</p>') +
-    (complete.length ? '<details class="sp"><summary>작성 완료 ' + complete.length + '건</summary>' + complete.join('') + '</details>' : '') : '') +
-    (viewing.length ? '<h3 class="sp">조회 전용 ' + viewing.length + '건</h3><p class="muted">작성이 필요하면 관리자에게 업무 참여 등록을 요청하세요.</p>' + viewing.join('') : '') +
-    (unlinked.length ? '<h3 class="sp">KPI 미연결 ' + unlinked.length + '건</h3><p class="muted">Daily 작성 집계에서 제외됩니다.</p>' + unlinked.join('') : '');
+function conditionValues(item, limit = 3) {
+  return ['호기','설비명','Recipe','Step','Sensor','Layer','PM'].map(key => item.effective?.[key]).filter(Boolean).slice(0,limit);
+}
+
+function homeTaskRow(task, workDate, done) {
+  const id = Number(task.id);
+  const count = db.drafts.filter(row => row.taskId === id && row.d === workDate).length;
+  const viewing = task.can_edit === false || !task.kpi_title;
+  const values = conditionValues(task);
+  const line = [task.next_plan && '다음 계획: ' + task.next_plan, task.expected_end_on && '예상 종료 ' + task.expected_end_on].filter(Boolean).join(' · ');
+  return '<article class="line"><div class="grow stack slim"><div class="row">' + (task.kpi_no ? chip('#' + task.kpi_no,'mono blue') : chip('KPI 미연결')) +
+    chip(task.area) + taskStateLabel(task.status) + B(esc(task.title),'openWorkspaceTask(' + id + ')','name') + (done ? chip('오늘 작성 완료','green') : '') + '</div><small>' + esc(line || '등록된 다음 계획 없음') +
+    (values.length ? ' · 조건: <span class="mono">' + esc(values.join(' · ')) + '</span>' : '') + '</small></div><div class="row">' +
+    (count ? chip('초안 ' + count + '건','solid') : '') +
+    (viewing ? B('상세 보기','openWorkspaceTask(' + id + ')','btn') :
+      B(count ? '오늘 활동 이어쓰기' : done ? '활동 추가' : '기록 작성','startHomeDaily(' + id + ')','btn')) + '</div></article>';
+}
+
+function homeDailyList(tasks, records, workDate) {
+  const written = new Set(records.filter(row => row.author === workspaceActor()).map(row => row.task_id));
+  const active = tasks.filter(task => myActiveTask(task) && task.kpi_title && task.can_edit !== false);
+  const complete = active.filter(task => written.has(task.id)).length;
+  const rank = task => written.has(task.id) * 10 + (task.can_edit === false || !task.kpi_title) * 5 + ['진행 중','대기','미착수'].indexOf(task.status);
+  const rows = tasks.toSorted((a,b) => rank(a) - rank(b));
+  const draw = list => list.map(task => homeTaskRow(task,workDate,written.has(task.id))).join('');
+  return (active.length ? '<div class="dailyMeter"><small>진행 중 업무의 오늘 Daily</small><progress aria-label="오늘 내 Daily 작성" value="' + complete + '" max="' + active.length +
+    '"></progress><span class="mono">' + complete + ' / ' + active.length + '건 완료</span></div>' : '') + '<div class="lines">' + draw(rows.slice(0,8)) + '</div>' +
+    (rows.length > 8 ? '<details class="moreRows"><summary>나머지 ' + (rows.length - 8) + '건 펼치기</summary><div class="lines">' + draw(rows.slice(8)) + '</div></details>' : '');
+}
+
+function feedLine(row) {
+  return '<button class="line feedLine" onclick="openApproved(' + Number(row.activity_id) + ')"><span class="between"><span class="mono blue">' +
+    esc([row.kpi_no && '#' + row.kpi_no,row.task].filter(Boolean).join(' · ')) + '</span><time>' + md(row.work_date) + '</time></span><span class="clamp">' +
+    esc(row.body) + '</span><small>작성: ' + esc(row.author || '미기록') + (row.version > 1 ? ' · 수정됨 (v' + row.version + ')' : '') + '</small></button>';
+}
+
+// Chips come from the user's saved searches and the conditions of their own tasks.
+let homeSearches = [];
+function openHomeSearch(index) {
+  search = {...clone(defaults),...clone(homeSearches[index].s)};
+  go(4);
 }
 
 async function loadHome() {
   const panel = $('#homeWork');
-  const shortcuts = $('#liveHomeShortcuts');
-  if (!panel || !shortcuts) return;
+  if (!panel) return;
   const workDate = today;
   try {
-    const [tasks, records] = await Promise.all([
+    const [tasks,kpis,records,recent,review] = await Promise.all([
       workspaceApi.tasks(),
-      workspaceApi.history(workDate)
+      workspaceApi.kpis(),
+      workspaceApi.history(workDate),
+      workspaceApi.historyPage({page:1}),
+      account?.role === '관리자' ? workspaceApi.importPending() : null
     ]);
     if (panel !== $('#homeWork')) return;
     workspaceTasks = tasks;
-    const mine = tasks.filter(myActiveTask);
-    shortcuts.innerHTML = shortcutButtons([
-      ['내 진행 중 업무', mine.length, 'openMyActiveTasks()'],
-      ['작성 중인 초안', db.drafts.length, 'go(6)'],
-      ['오늘의 전체 활동', records.length, 'openTodayRecords()']
-    ]);
-    panel.innerHTML = '<div class="between"><div><h2>내 진행 중 업무</h2><small>' + esc(workspaceActor()) + '</small></div>' +
-      B('전체 업무', 'openAllTasksFromHome()', 'link') + '</div>' +
-      (mine.length ? homeDailyList(mine, records, workDate) : empty('내가 맡은 진행 중 업무가 없어요.'));
+    managedKpis = kpis;
+    const mine = tasks.filter(myTask);
+    $('#homeMetrics').innerHTML = homeMetrics(tasks,kpis,records,review?.pending ?? null);
+    panel.innerHTML = '<div class="panelHead"><div class="row"><h2>내 담당 업무</h2><small>기록을 작성하거나 상세 이력으로 이동합니다</small></div>' +
+      B('전체 업무 보기 ' + ic('arrow'),'go(3)','link') + '</div>' +
+      (mine.length ? homeDailyList(mine,records,workDate) : '<p class="pad muted">내가 담당한 미완료 업무가 없어요.</p>');
+    approvedRows = recent.rows.slice(0,5);
+    $('#homeFeed').innerHTML = '<div class="panelHead"><h2>최근 확정된 팀 활동</h2>' + B('기간별 이력 ' + ic('arrow'),'go(9)','link') + '</div><div class="lines">' +
+      (approvedRows.map(feedLine).join('') || '<p class="pad muted">아직 확정된 기록이 없어요.</p>') + '</div>';
+    const seen = new Set();
+    homeSearches = [...db.saved.map(item => ({n:item.n,s:item.s})),...mine.map(task => {
+      const e = task.effective || {};
+      return {n:[e.호기 || e.설비명,e.Recipe,e.Sensor].filter(Boolean).join(' · '),s:{unit:e.호기 || '',equipment:e.호기 ? '' : e.설비명 || '',recipe:e.Recipe || '',sensor:e.Sensor || ''}};
+    })].filter(item => item.n && !seen.has(item.n) && seen.add(item.n)).slice(0,8);
+    $('#homeConditions').innerHTML = '<h2>자주 찾는 조건</h2><small>저장한 검색과 내 업무의 기본 조건으로 과거 확정 기록을 찾습니다.</small><div class="row">' +
+      (homeSearches.map((item,i) => B(esc(item.n),'openHomeSearch(' + i + ')','chip line mono wrapText')).join('') || B('분석 탐색 열기 ' + ic('arrow'),'go(4)','link')) + '</div>';
   } catch {
-    panel.innerHTML = empty('SQLite 업무와 기록을 불러오지 못했어요.') +
-      B('다시 불러오기', 'loadHome()', 'btn sp');
+    if (panel !== $('#homeWork')) return;
+    panel.innerHTML = '<div class="pad stack tightStack">' + empty('업무와 기록을 불러오지 못했어요.') +
+      '<div>' + B('다시 시도','loadHome()','btn') + '</div></div>';
   }
 }
 

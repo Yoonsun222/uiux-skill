@@ -54,11 +54,8 @@ async function measure(n) {
           return data;
         }
         await timed('home',()=>go(0),()=>document.querySelector('#homeWork h2'));
-        await timed('kpis',()=>go(2),()=>document.querySelector('.kpiCard'));
-        const cards=document.querySelectorAll('.kpiCard');
-        if(cards.length!==Math.min(30,n/100) ||
-            cards[0].getBoundingClientRect().top!==cards[1].getBoundingClientRect().top)
-          throw Error('KPI desktop grid mismatch');
+        await timed('kpis',()=>go(2),()=>document.querySelector('.taskCard'));
+        if(document.querySelectorAll('.taskCard').length>160) throw Error('unbounded KPI board');
         await timed('tasks',()=>go(3),()=>document.querySelector('#workspaceTasks .name'));
         if(document.querySelectorAll('#workspaceTasks .name').length>100) throw Error('unbounded task list');
         if(n>1000){
@@ -97,7 +94,7 @@ async function measure(n) {
           input.value='RF';
           input.dispatchEvent(new Event('input',{bubbles:true}));
         },()=>historyInfo.total===n && document.querySelectorAll('.recordChoice').length===100);
-        await timed('daily',()=>go(1),()=>historyInfo.counts && document.querySelector('#approvedPanel .box'));
+        await timed('daily',()=>go(1),()=>historyInfo.counts && document.querySelector('#approvedPanel .recordCard'));
         if(historyInfo.total!==Math.ceil(n/1461)) throw Error('Daily count mismatch');
         return out;
       },{n,full});
