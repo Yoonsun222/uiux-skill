@@ -281,10 +281,12 @@ function openApproved(id) {
   const content = fields.filter(([,v]) => v).map(([label,v]) =>
     '<div class="box"><small>'+label+'</small><p class="note">'+esc(v)+'</p></div>').join('');
   const native = row.origin === 'Daily';
+  const knowledge = connectedWorkspace && row.task_id && (row.can_edit || account?.role==='관리자')
+    ? B(ic('layers')+'지식 등록·수정','Insights.edit('+id+')','btn') : '';
   const actions = native ? B('변경 이력', 'openRecordVersions(' + id + ')', 'btn') +
     (row.can_edit ? B('수정', 'editDailyRecord(' + id + ')', 'pri') : '') : '';
   modal(esc(row.task), '<div class="row">' + kpiChip(row) + sourceChip(row) + '</div>' + content +
-    (native && row.files?.length ? evidencePanel('activity',-id,false) : ''), actions);
+    (native && row.files?.length ? evidencePanel('activity',-id,false) : ''), knowledge+actions);
   if (dlg.querySelector('[data-evidence]')) loadEvidence(dlg.querySelector('[data-evidence]'));
 }
 
@@ -336,6 +338,7 @@ async function saveDailyRevision(event, id, version) {
     if (row) Object.assign(row, {body, result, version: saved.version});
     if(page===5) showWorkspaceTasks();
     else if(page===11) loadTaskDetail();
+    else if(page===15 || page===16) Insights.load();
     else displayApproved();
     openApproved(id);
     if(page===4) loadApproved(historyInfo.page);

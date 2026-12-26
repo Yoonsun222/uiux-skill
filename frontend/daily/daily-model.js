@@ -76,6 +76,7 @@ function dailyPayload(selected) {
     result: row.result,
     next_action: plans.get(taskPlanKey(row)) ?? currentTaskPlan(row),
     change_plan: Boolean(row.rule),
+    previous_plan: currentTaskPlan(row),
     author: row.who,
     owners: row.members,
     kind: types[row.type],

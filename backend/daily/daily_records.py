@@ -52,10 +52,10 @@ def save_workspace_records(db, rows, user=None):
         if task_id is not None and (type(task_id) is not int or task_id < 1):
             raise ValueError("연결할 업무를 확인하세요.")
         prepared.append((draft_id, work_date, record, task_id, row.get("change_plan") is True,
-                         row.get("draft_version"), row.get("files", [])))
+                         row.get("draft_version"), row.get("files", []), row.get("previous_plan")))
     inserted = 0
     with immediate_transaction(db):
-        for draft_id, work_date, record, task_id, change_plan, version, files in prepared:
+        for draft_id, work_date, record, task_id, change_plan, version, files, previous_plan in prepared:
             existing = db.execute(
                 "SELECT work_date,task_id,payload FROM workspace_record WHERE draft_id=?", (draft_id,)
             ).fetchone()
@@ -75,6 +75,8 @@ def save_workspace_records(db, rows, user=None):
                 require_active(db,task["kpi_no"],task_id)
                 if task["closed_on"] or task["status"] == "완료":
                     raise ValueError("종료한 KPI 또는 완료한 업무를 재개한 뒤 기록하세요.")
+                if change_plan and previous_plan is not None and previous_plan != (task["next_plan"] or ""):
+                    raise DraftConflict("다른 사용자가 다음 계획을 변경했습니다. 최신 업무 계획을 확인한 뒤 다시 확정하세요.")
                 record["task"] = task["title"]
                 if not change_plan:
                     record["next_action"] = task["next_plan"]

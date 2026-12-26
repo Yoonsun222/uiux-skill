@@ -119,7 +119,8 @@ def verified(path, expected):
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)) as source:
         source.execute("PRAGMA trusted_schema=OFF")
         prior = schema(source)
-        legacy = [[entry for entry in expected if entry[1] not in missing | log | profile | schedule | personal | additions | team]
+        legacy = [[entry for entry in expected if entry[1] not in missing | log | profile | schedule | personal | additions | team | library]
+                  for library in (set(), {"knowledge_case","dashboard_access"})
                   for team in (set(), {"task_comment","monthly_progress","weekly_delivery","weekly_setting"})
                   for additions in (set(), {"evidence_meta","reference_name"})
                   for personal in (set(), {"personal_item", "evidence", "task_purpose"})

@@ -1,0 +1,10 @@
+**
+!backend/**/*.py
+!backend/requirements.txt
+!frontend/**/*.js
+!frontend/**/*.css
+!frontend/**/*.html
+frontend/archive/
+!deploy/linux/launch.py
+!tests/performance/team_load.py
+!tests/performance/benchmark_seed.py

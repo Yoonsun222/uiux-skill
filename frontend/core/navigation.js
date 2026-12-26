@@ -1,5 +1,6 @@
 let demoTaskView = false;
 function go(p, showDemoTasks = false){
+  if ((p===17 && account?.role!=='관리자' && !account?.dashboard) || (p>=15 && !connectedWorkspace)) p=0;
   if (connectedWorkspace) today = localWorkDate();
   demoTaskView = p === 3 && showDemoTasks;
   if (p === 7 && connectedWorkspace) {
@@ -49,7 +50,7 @@ function inArea(row) {
 }
 
 function areaPicker() {
-  if (account?.area!=='*' || ![0,2,3,4,5,9].includes(page))
+  if (account?.area!=='*' || ![0,2,3,4,5,9,15,16,17].includes(page))
     return '<span class="chip line hide">' + esc(account ? (account.area === '*' ? '전체 영역' : account.area) : '장비 A') + '</span>';
   return '<select class="areaPicker" aria-label="업무 영역 선택" onchange="switchArea(this.value)"><option value="">전체 업무 영역</option>'+
     (filterArea ? '<option selected>'+esc(filterArea)+'</option>' : '')+'</select>';

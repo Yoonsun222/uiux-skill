@@ -134,7 +134,7 @@ class FavoriteTest(unittest.TestCase):
 
     def test_upgrade_without_new_tables(self):
         with self.db:
-            for table in ("task_comment", "weekly_setting", "weekly_delivery", "monthly_progress",
+            for table in ("knowledge_case", "dashboard_access", "task_comment", "weekly_setting", "weekly_delivery", "monthly_progress",
                           "evidence_meta", "reference_name", "personal_item", "task_purpose", "evidence"):
                 self.db.execute("DROP TABLE "+table)
         name = Backups(self.db,self.path).create()["name"]

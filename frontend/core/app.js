@@ -1,4 +1,4 @@
-const pages = [home,daily,kpi,allTasks,explore,favorites,drafts,review,settings,historyPeriod,kpiDetail,taskDetail,kpiCreate,taskCreate,editorPage];
+const pages = [home,daily,kpi,allTasks,explore,favorites,drafts,review,settings,historyPeriod,kpiDetail,taskDetail,kpiCreate,taskCreate,editorPage,Insights.page,Insights.page,Insights.page];
 
 function render() {
   document.body.dataset.page = page;
@@ -10,6 +10,7 @@ function render() {
   for (const field of main.querySelectorAll('[data-draft] .fileField')) {
     drawFiles(field,draft(field.closest('[data-draft]').dataset.draft).files || []);
   }
+  if (page >= 15) Insights.load();
   if (page === 4) results();
   if (page === 5 && connectedWorkspace) loadWorkspaceTasks();
   if (page === 8 && account?.role === '관리자') loadBackups();

@@ -23,7 +23,7 @@ async function postManagement(event, endpoint, extra, refresh) {
   publishing = true;
   button.disabled = true;
   try {
-    const response = await workspaceApi.manage(endpoint, {...data, ...extra, actor:workspaceActor()});
+    const response = await workspaceApi.manage(endpoint, {...data, ...extra, revision:Number(event.currentTarget.dataset.revision), actor:workspaceActor()});
     if (!response.ok) {
       $('#err').textContent = (await response.json()).error || '저장하지 못했어요.';
       return;
@@ -136,6 +136,7 @@ function editManagedTask(target = '') {
     formField(reopening ? '재개 사유' : '상태 변경 사유','reason','',{max:1000,multiline:true,required:reopening,hint:reopening ? '' : '대기로 바꿀 때 필수입니다.'});
   const [form, actions] = managementForm(fields,'saveManagedTask(event)',reopening ? '업무 재개 확정' : target ? '업무 완료 확정' : '업무 정보 저장');
   modal(reopening ? '업무 재개' : target ? '업무 완료' : '업무 정보 수정',form,actions);
+  $('#managementForm').dataset.revision = task.revision;
   if (target) dlg.querySelector('[name=completion]').focus();
 }
 

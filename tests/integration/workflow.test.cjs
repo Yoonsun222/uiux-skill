@@ -936,3 +936,77 @@ test('deadline, discussion, scheduled inbox and KPI chart', {timeout:60000}, asy
   await p.locator('[data-trend]').getByText('0% (0/1)').waitFor()
   assert.deepEqual(errors,[])
 })
+
+test('shared knowledge, monthly calendar and leader workload', {timeout:60000}, async t=>{
+  const {browser,open,errors}=await workspaceFixture(t)
+  const p=await open(await browser.newContext({viewport:{width:1440,height:960}})),password=randomUUID()
+  await account(p,'setup',{login:'admin',name:'이유진',password,confirm:password})
+  await p.waitForSelector('#homeWork h2')
+  const shot=async name=>{
+    await p.evaluate(()=>document.fonts.ready)
+    await p.locator('#toast').waitFor({state:'hidden'})
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+    if(process.env.DF_SCREENSHOTS) await p.screenshot({path:join(process.env.DF_SCREENSHOTS,name+'.png'),fullPage:true})
+  }
+  const month=await p.evaluate(async()=>{
+    const plans=[
+      ['식각 균일도 개선','챔버별 산포 비교','RF 출력 추세 분석','공정 조건 재현성 확인'],
+      ['박막 두께 편차 감소','웨이퍼 두께 맵 비교','온도별 증착률 분석','측정 데이터 정합성 점검'],
+      ['설비 가동률 향상','비가동 원인 분류','알람 이력 분석','정기 점검 계획 수립']
+    ]
+    for(const [i,[title,...items]] of plans.entries()){
+      const resp=await workspaceApi.create(false,{no:String(101+i),area:['ETCH','CVD','설비'][i],title,assignee:'이유진',
+        due_on:day(today,i*5-1),defaults:{'호기':'EQ-0'+(i+1)},first_tasks:items.map((task,j)=>({
+          title:task,assignee:['이유진','박지민','김도윤','최민서'][(i+j)%4],
+          status:['진행 중','진행 중','미착수'][j],expected_end_on:day(today,i*4+j-3),start_on:day(today,i*4+j-12)
+        }))})
+      if(!resp.ok) throw Error(await resp.text())
+    }
+    const tasks=await workspaceApi.tasks()
+    for(const [i,title] of ['챔버별 산포 비교','온도별 증착률 분석','알람 이력 분석'].entries()){
+      const task=tasks.find(t=>t.title===title)
+      const resp=await workspaceApi.manage('workspace-records',[{draft_id:'case-'+i,task_id:task.id,task:title,body:title+' 분석 완료',
+        work_date:day(today,-i),conditions:{'호기':'EQ-0'+(i+1)}}])
+      if(!resp.ok) throw Error(await resp.text())
+      if(i){
+        const record=(await workspaceApi.history(day(today,-i))).find(r=>r.task_id===task.id)
+        await teamRequest('knowledge-save',{source:record.activity_id,source_version:1,version:0,
+          title:i===1?'증착 온도 안정화 시간 조정':'정비 직후 반복 알람 해소',tags:i===1?'온도, 균일도':'설비, 알람',
+          cause:i===1?'초기 온도 변동':'센서 초기화 시점 차이',solution:i===1?'안정화 구간을 분리해 증착률을 다시 비교합니다.':'센서 초기화 이후의 알람만 따로 분류해 점검합니다.'})
+        await teamRequest('task-management',{id:task.id,revision:task.revision,status:'완료',assignee:task.assignee,completion:'검토 완료'})
+      }
+    }
+    return today.slice(0,7)
+  })
+  await nav(p,'업무 캘린더')
+  await p.locator('#dayAgenda').getByText('챔버별 산포 비교',{exact:true}).waitFor()
+  await shot('calendar')
+  await p.getByTitle('이전 달',{exact:true}).click()
+  await p.waitForFunction(m=>document.querySelector('.monthBar input').value!==m,month)
+  await click(p,'오늘')
+  await p.locator('#dayAgenda').getByText('챔버별 산포 비교',{exact:true}).click()
+  await click(p,'지식 등록·수정')
+  await field(p,'title').fill('챔버 간 식각 편차 개선')
+  await field(p,'cause').fill('세정 이후 챔버별 안정화 시간 차이')
+  await field(p,'solution').fill('세정 이력을 대조하고 같은 안정화 구간의 산포를 비교합니다.')
+  await field(p,'tags').fill('식각, 균일도')
+  await click(p,'사례 저장')
+  await p.locator('#caseResults').getByText('챔버 간 식각 편차 개선').waitFor()
+  await nav(p,'분석 지식 라이브러리')
+  await p.locator('.knowledgeGrid article').nth(2).waitFor()
+  await shot('library')
+  await p.getByLabel('지식 검색').fill('세정 이후')
+  assert.equal(await p.locator('.knowledgeGrid article').count(),1)
+  await click(p,'사례 보기')
+  await click(p,'사례 수정')
+  await field(p,'cause').fill('세정 이후 안정화 시간 차이')
+  await click(p,'사례 저장')
+  await p.locator('#caseResults').getByText('챔버 간 식각 편차 개선').waitFor()
+  await nav(p,'팀장 대시보드')
+  await p.locator('.workRow').first().waitFor()
+  await shot('leader')
+  await p.locator('.workRow').filter({hasText:'이유진'}).click()
+  await dialog(p).locator('.agendaItem').first().click()
+  await p.waitForSelector('[data-discussion]')
+  assert.deepEqual(errors,[])
+})

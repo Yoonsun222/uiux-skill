@@ -19,7 +19,8 @@ from backend.database.store import (add_kpi, add_kpi_task, save_task_management,
                    revise_workspace_record, save_workspace_records)
 
 ROLES = ("조회자", "작성자", "관리자")
-PUBLIC = "id,login,name,role,area,active,temporary"
+PUBLIC = """id,login,name,role,area,active,temporary,
+    EXISTS(SELECT 1 FROM dashboard_access WHERE account_id=account.id) AS dashboard"""
 
 
 def require(condition):
@@ -97,7 +98,7 @@ class Accounts:
     def revoke(self, uid):
         self.sessions = {k:v for k,v in self.sessions.items() if v[0] != uid}
 
-    def login(self, data):
+    def login_state(self, data):
         login = data["login"].strip().lower()
         now = time.monotonic()
         attempts = [t for t in self.failures.get(login, []) if now-t < 60]
@@ -105,7 +106,15 @@ class Accounts:
             raise ValueError("잠시 후 다시 시도하세요.")
         row = self.db.execute("SELECT * FROM account WHERE login=? AND active=1", (login,)).fetchone()
         expected = row["password"] if row else ""
-        actual = password_hash(data["password"], expected.split(":")[0])
+        return login, now, attempts, row, expected
+
+    def login_salt(self, data):
+        return self.login_state(data)[-1].split(":")[0]
+
+    def login(self, data, *, computed=None):
+        # Recheck rate limits and the current credential on the database thread.
+        login, now, attempts, row, expected = self.login_state(data)
+        actual = computed if computed is not None else password_hash(data["password"], expected.split(":")[0])
         if not row or not hmac.compare_digest(actual, expected):
             self.failures[login] = attempts + [now]
             raise ValueError("아이디와 비밀번호 또는 계정 상태를 확인하세요.")
@@ -139,6 +148,7 @@ class Accounts:
         if action == "reassign":
             return self.reassign(user, data)
         role = "관리자" if setup else data["role"]
+        dashboard = role != "관리자" and data.get("dashboard") is True
         area = "*" if setup else data["area"].strip()
         if role not in ROLES or not 1 <= len(area) <= 100 or (role == "관리자" and area != "*"):
             raise ValueError("업무 영역을 지정하세요. 관리자는 전체 영역(*)이 필요합니다.")
@@ -151,10 +161,12 @@ class Accounts:
                     raise ValueError("아이디는 영문·숫자·점·하이픈·밑줄 2~40자, 이름은 1~80자입니다.")
                 if self.db.execute("SELECT 1 FROM account WHERE login=? OR name=?", (login,name)).fetchone():
                     raise ValueError("이미 사용 중인 아이디 또는 이름입니다.")
-                self.db.execute("INSERT INTO account(login,name,role,area,temporary,password) VALUES(?,?,?,?,?,?)",
+                added = self.db.execute("INSERT INTO account(login,name,role,area,temporary,password) VALUES(?,?,?,?,?,?)",
                                 (login,name,role,area,int(not setup),password_hash(data["password"])))
+                if dashboard:
+                    self.db.execute("INSERT INTO dashboard_access VALUES(?)", (added.lastrowid,))
                 record_event(self.db,"계정",name if setup else user["name"],"관리자 등록" if setup else "계정 발급",
-                             f"{name} ({login})",after={"역할":role,"영역":area,"활성":True})
+                             f"{name} ({login})",after={"역할":role,"영역":area,"활성":True,"팀장 대시보드":dashboard})
                 return
             require(action == "update" and type(data["id"]) is int)
             uid = data["id"]
@@ -176,14 +188,17 @@ class Accounts:
                                     (password_hash(data["password"]),uid))
             else:
                 require(role == "관리자" and area == "*" and data["active"] and not data.get("password"))
+            self.db.execute("DELETE FROM dashboard_access WHERE account_id=?", (uid,))
+            if dashboard:
+                self.db.execute("INSERT INTO dashboard_access VALUES(?)", (uid,))
             self.db.execute("DELETE FROM task_member WHERE account_id=?", (uid,))
             for task_id in tasks:
                 require(self.db.execute("SELECT 1 FROM task WHERE id=? AND (?='*' OR area=?)",
                                         (task_id,area,area)).fetchone())
                 self.db.execute("INSERT INTO task_member VALUES(?,?)", (uid,task_id))
             record_event(self.db,"계정",user["name"],"계정 변경",f"{old['name']} ({old['login']})",
-                         {"역할":old["role"],"영역":old["area"],"활성":bool(old["active"]),"참여 업무 ID":previous},
-                         {"역할":role,"영역":area,"활성":data["active"],"참여 업무 ID":sorted(tasks)},
+                         {"역할":old["role"],"영역":old["area"],"활성":bool(old["active"]),"참여 업무 ID":previous,"팀장 대시보드":bool(old["dashboard"])},
+                         {"역할":role,"영역":area,"활성":data["active"],"참여 업무 ID":sorted(tasks),"팀장 대시보드":dashboard},
                          "임시 비밀번호 재발급" if data.get("password") else "")
         if uid != user["id"]:
             self.revoke(uid)
@@ -247,6 +262,11 @@ class Accounts:
 
     def scope(self, user, rows, action):
         members = self.members(user) if user["role"] != "조회자" else set()
+        if action in ("kpis", "workspace-tasks"):
+            field = "kpi_no" if action == "kpis" else "task_id"
+            identity = "no" if action == "kpis" else "id"
+            revisions = dict(self.db.execute(
+                f"SELECT {field}, max(id) FROM management_event WHERE {field} IS NOT NULL GROUP BY {field}"))
         if action == "workspace-tasks":
             favorites = {r[0] for r in self.db.execute(
                 "SELECT task_id FROM task_favorite WHERE account_id=?", (user["id"],))}
@@ -261,6 +281,8 @@ class Accounts:
         for row in rows:
             if user["area"] not in ("*", row["area"]):
                 continue
+            if action in ("kpis", "workspace-tasks"):
+                row["revision"] = revisions.get(row[identity], 0)
             if action in ("kpis", "workspace-history"):
                 row["favorite"] = str(row.get("no") if action == "kpis" else row["activity_id"]) in starred
             if action == "kpis":

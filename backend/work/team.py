@@ -4,6 +4,13 @@ from backend.database.connection import immediate_transaction
 from backend.work.profiles import require_active
 
 SCHEMAS = (
+    """CREATE TABLE IF NOT EXISTS dashboard_access(
+        account_id INTEGER PRIMARY KEY REFERENCES account ON DELETE CASCADE)""",
+    """CREATE TABLE IF NOT EXISTS knowledge_case(
+        source INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES task,
+        author INTEGER NOT NULL REFERENCES account, title TEXT NOT NULL, cause TEXT NOT NULL,
+        solution TEXT NOT NULL, tags TEXT NOT NULL, source_version INTEGER NOT NULL,
+        version INTEGER NOT NULL DEFAULT 1, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""",
     """CREATE TABLE IF NOT EXISTS task_comment(
         id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL REFERENCES task,
         author INTEGER NOT NULL REFERENCES account, body TEXT NOT NULL,

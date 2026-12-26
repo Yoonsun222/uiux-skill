@@ -140,6 +140,15 @@ def management_event(db, kind, identity, action, actor, detail):
     )
 
 
+def check_revision(db, data, field, key):
+    if "revision" not in data:
+        return  # Internal callers without a previously opened editor.
+    from backend.daily.workspace_drafts import DraftConflict
+    latest = db.execute(f"SELECT COALESCE(MAX(id),0) FROM management_event WHERE {field}=?", (key,)).fetchone()[0]
+    if data["revision"] != latest:
+        raise DraftConflict("다른 사용자가 먼저 수정했습니다. 입력한 내용을 복사한 뒤 상세 화면을 다시 열어 주세요.")
+
+
 def save_task_management(db, data):
     identity = data.get("id")
     status = data.get("status")
@@ -158,6 +167,7 @@ def save_task_management(db, data):
         if not task:
             raise ValueError("업무를 찾을 수 없어요.")
         require_active(db,task["kpi_no"],identity)
+        check_revision(db, data, "task_id", identity)
         if task["closed_on"]:
             raise ValueError("KPI를 재개한 뒤 업무를 수정하세요.")
         old_status = task["status"]
@@ -230,6 +240,7 @@ def save_kpi_management(db, data):
         if not row:
             raise ValueError("KPI를 찾을 수 없어요.")
         require_active(db,no)
+        check_revision(db, data, "kpi_no", no)
         changes = None
         if action == "reopen":
             reason = clean(data.get("reason"))

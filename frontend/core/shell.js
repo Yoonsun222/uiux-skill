@@ -33,8 +33,8 @@ function ic(name) {
 }
 
 const shellGroups = [
-  ['워크스페이스', [['홈','home',0,'home'],['Daily','daily',1,'daily']]],
-  ['업무 관리', [['KPI 관리','chart',2,'kpi'],['전체 업무','list',3,'tasks'],['분석 탐색','search',4,'explore']]],
+  ['워크스페이스', [['홈','home',0,'home'],['Daily','daily',1,'daily'],['업무 캘린더','cal',16,'calendar'],['팀장 대시보드','chart',17,'leader']]],
+  ['업무 관리', [['KPI 관리','chart',2,'kpi'],['전체 업무','list',3,'tasks'],['분석 탐색','search',4,'explore'],['분석 지식 라이브러리','layers',15,'library']]],
   ['개인 보관함', [['즐겨찾기','star',5,'favorites'],['기간별 이력','clock',9,'history'],['임시 저장','edit',6,'drafts']]],
   ['데이터', [['자료 가져오기','up',7,'import'],['시스템 관리','shield','account','account'],['설정','settings',8,'settings']]]
 ];
@@ -44,6 +44,7 @@ function shellAside(user, active, {drafts=null, linked=false}={}) {
   const safe = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
   const admin = user?.role === '관리자';
   const item = ([label,icon,page,slug]) => {
+    if ((!user && page>=15) || (page===17 && !admin && !user?.dashboard)) return '';
     if (user && !admin && (slug === 'import' || slug === 'account')) return '';
     if (!user && slug === 'account') return '';
     const body = ic(icon)+'<span>'+label+'</span>'+(slug === 'drafts' && drafts !== null ? '<b>'+drafts+'</b>' : '');

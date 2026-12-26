@@ -230,6 +230,7 @@ function editManagedKpi(action) {
     {edit:'KPI 정보 저장',close:'KPI 종료 확정',reopen:'KPI 재개 확정'}[action]);
   modal({edit:'KPI 정보 수정',close:'KPI 종료',reopen:'KPI 재개'}[action],
     '<p class="muted">#' + esc(kpi.no) + ' · ' + esc(kpi.area) + '</p>' + form,actions);
+  $('#managementForm').dataset.revision = kpi.revision;
 }
 
 function saveManagedKpi(event, action) {

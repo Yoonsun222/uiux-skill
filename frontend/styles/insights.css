@@ -1,0 +1,55 @@
+/* Knowledge, planning and team reporting */
+#insightView[aria-busy=true]{opacity:.65;pointer-events:none}
+.insightFilters .search{min-width:min(260px,100%)}
+.insightFilters select{width:min(200px,100%)}
+.knowledgeGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(335px,100%),1fr));gap:16px}
+.knowledgeGrid article{grid-template-rows:auto auto 1fr auto auto;align-content:stretch}
+.knowledgeGrid h2 .name{padding:0;text-align:left;font-size:16px;line-height:24px;white-space:normal}
+.knowledgeGrid footer{padding-top:12px;border-top:1px solid var(--line)}
+.caseExcerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:var(--muted)}
+.caseSolution{color:var(--on-success-soft);background:#effaf6;border-color:#d9f0e6}
+.sourcePick,.agendaItem{display:grid;gap:6px;justify-content:stretch;text-align:left;overflow-wrap:anywhere}
+.sourcePick:hover,.agendaItem:hover,.lateRow:hover,.workRow:hover{background:#edf3ff}
+.monthBar input[type=month]{width:158px;font:600 14px var(--sans)}
+.monthBar .btn{font-size:14px}
+.calendarLayout{grid-template-columns:minmax(0,2.4fr) minmax(250px,1fr)}
+.calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:8px;gap:3px}
+.calendarGrid>small{padding:8px;text-align:center;font-weight:600}
+.calendarGrid>:nth-child(7n){color:#b54b52}
+.calendarGrid>:nth-child(7n+6){color:var(--primary)}
+.otherMonth{background:var(--low);border-radius:9px}
+.calCell{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;text-align:left;min-height:106px;gap:3px;padding:6px;border:1px solid transparent;border-top-color:var(--line)}
+.calCell:hover{background:var(--low)}
+.calCell[aria-pressed=true]{border-color:var(--primary);background:#f0f5ff}
+.calCell>b{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;font:600 13px var(--sans)}
+.calCell.isToday>b{color:white;background:var(--primary)}
+.calLine{padding:2px 5px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:500 12px/16px var(--sans)}
+.calLine.blue{background:#e8f0ff;color:#2450ba}
+.calLine.green{background:#dff7ee;color:#076849}
+.calLine.amber{background:#fff1d6;color:#92400e}
+.calLine.red{background:var(--error-soft);color:var(--on-error-soft)}
+.violet.chip,.calLine.violet{background:#f1ebff;color:#6744b3}
+.agendaItem{padding:12px;border:1px solid var(--line);width:100%;border-radius:12px}
+.agendaItem strong{line-height:20px;white-space:normal}
+.leaderLayout{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);align-items:stretch}
+.workList{max-height:390px;overflow:auto;scrollbar-gutter:stable}
+.workRow,.lateRow{width:100%;display:grid;gap:12px;align-items:center;padding:11px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:normal}
+.workRow{grid-template-columns:minmax(64px,1fr) minmax(55px,3fr) 42px 62px}
+.workBar{display:flex;height:10px;border-radius:5px;background:var(--low);overflow:hidden}
+.workState0{background:#4776ed}.workState1{background:#f5ae43}.workState2{background:#aab7cf}
+.lateRow{grid-template-columns:auto 1fr auto}
+.lateRow small{max-width:136px;text-align:right}
+.projectMeter{padding:16px;background:var(--low);border-radius:12px;min-width:0}
+.projectMeter .row{margin-top:12px}
+.projectMeter progress{background:#dfe7f5}
+.projectMeter progress::-webkit-progress-bar{background:#dfe7f5}
+.projectMeter .name{white-space:normal;text-align:left}
+@media(max-width:1000px){.leaderLayout,.calendarLayout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:680px){
+  .calCell{padding:2px;min-height:75px}
+  .calendarGrid{gap:1px;padding:4px}
+  .calLine{font-size:10px;padding-inline:2px}
+  .monthBar .seg{max-width:100%;flex-wrap:wrap}
+  .monthBar .seg button{padding:5px 7px}
+  .workRow,.lateRow{gap:6px;font-size:12px}
+}

@@ -13,3 +13,12 @@ venv/
 *.sqlite
 *.db
 .superpowers/
+
+# Private team server configuration and TLS material
+/team.local.json
+*.server.lock
+*.key
+*.pem
+*.pfx
+*.p12
+/deploy/linux/runtime/

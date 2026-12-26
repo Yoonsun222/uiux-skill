@@ -18,7 +18,8 @@ const pageTitle=(name,note,action='')=>'<div class="pageTitle"><div><h1>'+name+'
 function menu(){document.querySelector('aside').classList.toggle('open');document.querySelector('#veil').toggleAttribute('hidden')}
 const passwordForm=form('password',field('현재 비밀번호','current','password')+pass('새 비밀번호 · 12자 이상')+field('새 비밀번호 확인','confirm','password'),'변경 후 다시 로그인');
 const access=(item={})=>'<label>역할<select name="role">'+['조회자','작성자','관리자'].map(role=>'<option '+(item.role===role?'selected':'')+'>'+role+'</option>').join('')+'</select></label>'+
-  field('열람 업무 영역 · 전체는 *','area','text',true,item.area||'');
+  field('열람 업무 영역 · 전체는 *','area','text',true,item.area||'')+
+  '<label class="checkLabel"><input type="checkbox" name="dashboard" '+(item.dashboard?'checked':'')+'> 팀장 대시보드 열람 · 지정 영역만 (관리자는 기본 허용)</label>';
 const admin=user?.role==='관리자';
 const today=new Date(), todayText=[today.getFullYear(),today.getMonth()+1,today.getDate()].map(n=>String(n).padStart(2,'0')).join('-')+' ('+'일월화수목금토'[today.getDay()]+')';
 if(!user || user.temporary) {
@@ -26,7 +27,7 @@ if(!user || user.temporary) {
   const card=(title,note,body,help)=>'<section class="panel gateCard"><div class="gateBrand"><i>DF</i><div><b>DeepFlow</b><small>AS/DAT 분석 기록 시스템</small></div></div><div><h2>'+title+'</h2>'+(note?'<small>'+note+'</small>':'')+'</div>'+body+
     '<div class="box stack slim"><b class="row">'+ic('shield')+' 계정 및 비밀번호 안내</b><small>'+help+'</small></div></section>';
   content.innerHTML=setup?card('첫 관리자 설정','이 PC의 DeepFlow를 관리할 계정을 만드세요. 기존 데이터는 유지됩니다.',form('setup',identity+pass('비밀번호 · 12자 이상')+field('비밀번호 확인','confirm','password'),'관리자 계정 만들기'),'관리자는 다른 사용자의 계정을 발급하고 업무 영역과 참여 업무를 지정할 수 있습니다.'):
-    !user?card('로그인','',form('login',field('로그인 ID','login')+pass('비밀번호'),'로그인'),'처음 발급받은 계정으로 로그인하면 비밀번호 변경 화면으로 이동합니다. 계정 발급과 비밀번호 초기화는 관리자에게 요청하세요.'):
+    !user?card('로그인',dfSession.team?'팀 워크스페이스 · '+safe(location.host):'',form('login',field('로그인 ID','login')+pass('비밀번호'),'로그인'),'처음 발급받은 계정으로 로그인하면 비밀번호 변경 화면으로 이동합니다. 계정 발급과 비밀번호 초기화는 관리자에게 요청하세요.'):
     card('임시 비밀번호 변경','업무를 시작하기 전에 새 비밀번호를 설정하세요.',passwordForm,'변경을 마치면 새 비밀번호로 다시 로그인합니다.')+'<button class="link gateOut" onclick="signOut()">다른 계정으로 로그인</button>';
 } else {
   const aside=document.querySelector('aside'), top=document.querySelector('header');
@@ -155,6 +156,7 @@ document.addEventListener('submit',async event=>{
   const body={...Object.fromEntries(data),action};
   const out=f.querySelector('output'),button=f.querySelector('.formActions button');
   if(body.confirm && body.confirm!==body.password){out.textContent='비밀번호 확인이 일치하지 않습니다.';return}
+  if(action==='create'||action==='update') body.dashboard=data.has('dashboard');
   if(action==='reassign'){
     for(const key of ['task','from','to']) body[key]=Number(body[key]);
   }

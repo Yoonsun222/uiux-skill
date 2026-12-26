@@ -4,7 +4,7 @@
 
 ## Run locally
 
-Use Python 3.14 and Node 24. Run these PowerShell commands from the repository root. Skip venv creation if the project environment already exists.
+Use Python 3.14, Node 24 and OpenSSL 3 on PATH. The HTTPS test generates a disposable loopback certificate and uses an isolated database. Run these PowerShell commands from the repository root. Skip venv creation if the project environment already exists.
 
 ```powershell
 python -m venv .venv

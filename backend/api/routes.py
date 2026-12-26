@@ -127,6 +127,9 @@ def read_api(action, path, user, db, accounts, backups, schedule):
 def write_api(action, body, content_type, user, db, accounts, backups, search):
     if action == "export":
         return export(db, user, json.loads(body))
+    if action in ("knowledge-list","knowledge-save","knowledge-source","calendar-month","leader-summary"):
+        from backend.work.insights import handle
+        return dump(handle(action,db,accounts,user,json.loads(body)))
     if action in ("discussion","inbox","progress-trend"):
         from backend.work.team import handle
         return dump(handle(action,db,accounts,user,json.loads(body)))
@@ -197,7 +200,10 @@ def write_api(action, body, content_type, user, db, accounts, backups, search):
     elif action == "upload":
         result = import_upload(db, content_type, body, user["name"])
     elif action in ("personal","work-visibility","kpis","task-management","kpi-management","kpi-tasks","workspace-revise","workspace-records","task-favorite","workspace-draft"):
-        result = accounts.write(user,action,json.loads(body))
+        data = json.loads(body)
+        if action in ("task-management", "kpi-management"):
+            data.setdefault("revision", None)
+        result = accounts.write(user,action,data)
     elif action == "save":
         result = decide(db, dict(json.loads(body), reviewer=user["name"]))
     elif action == "split":
