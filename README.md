@@ -10,6 +10,12 @@ Windows에서 [DeepFlow.cmd](DeepFlow.cmd)를 실행하면 로컬 서버가 시�
 
 기존 설치에서 `src/dailyImporter/`에 기본 DB가 남아 있으면 해당 파일과 그 옆의 백업을 계속 사용합니다. 새 위치와 기존 위치에 같은 이름의 DB가 모두 존재하면 실행을 멈춥니다. 이 경우 `DeepFlow.cmd --db "DB 전체 경로"`로 사용할 파일을 지정하세요. 실제 자료가 포함된 `data/`의 내용은 Git에서 제외합니다.
 
+## 현장 확인과 사용자 인터뷰
+
+- [서버 담당자 체크리스트](docs/operations/server-checklist.md)로 설치 담당자, 가용 자원, 접속 경로와 데이터 보관 정책을 확인합니다.
+- [분석가 인터뷰 가이드](docs/operations/analyst-feedback.md)에 따라 최근 분석 한 건을 재현하고 기존 업무와 비교합니다.
+- [현장 기록용 Excel](docs/operations/DeepFlow-field-notes.xlsx)을 사내 승인 저장소에 복사해 사용합니다. 비밀번호나 개인키는 기록하지 말고 작성본은 GitHub에 올리지 마세요.
+
 ## 여러 PC에서 사용하기
 
 Linux 서버라면 [Docker 설치 및 운영 안내](deploy/linux/README.md)를 사용합니다.
