@@ -12,6 +12,8 @@ Windows에서 [DeepFlow.cmd](DeepFlow.cmd)를 실행하면 로컬 서버가 시�
 
 ## 현장 확인과 사용자 인터뷰
 
+- [분석가 협의·검수 매뉴얼 PDF](output/pdf/DeepFlow-analyst-manual.pdf)와 [편집용 원본](docs/operations/analyst-manual.md)에서 현재 구현된 기능의 시연 순서와 검수 기준을 확인합니다.
+- [초대문과 합의서 양식](docs/operations/analyst-workshops.md)으로 첫 회의를 준비하고 변경 범위와 재시험 결과를 기록합니다.
 - [서버 담당자 체크리스트](docs/operations/server-checklist.md)로 설치 담당자, 가용 자원, 접속 경로와 데이터 보관 정책을 확인합니다.
 - [분석가 인터뷰 가이드](docs/operations/analyst-feedback.md)에 따라 최근 분석 한 건을 재현하고 기존 업무와 비교합니다.
 - [현장 기록용 Excel](docs/operations/DeepFlow-field-notes.xlsx)을 사내 승인 저장소에 복사해 사용합니다. 비밀번호나 개인키는 기록하지 말고 작성본은 GitHub에 올리지 마세요.
