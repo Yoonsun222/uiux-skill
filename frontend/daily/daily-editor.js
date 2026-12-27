@@ -165,6 +165,7 @@ function editorPage() {
     </div><section class="panel flush" id="editorHistory" aria-live="polite"></section></div>
     <div class="editorBar"><small>현재 상태: <b>임시초안</b> (확정 전까지 동료에게 보이지 않습니다)</small><div class="row">
       ${B(ic('trash') + '초안 삭제', "discard('" + id + "')", 'btn danger')}${B('임시초안 저장', "save().then(()=>msg(local&&!draftConflict?'임시초안을 저장했어요.':draftSaveLabel()))", 'btn')}
+      ${B(ic('copy') + '이 행만 Excel로 복사', "copyDaily('" + id + "')", 'btn')}
       ${B(ic('up') + '확정(발행) · 영역 공개', "confirmShare('" + id + "')", 'pri')}</div></div>`
 }
 

@@ -30,6 +30,8 @@ function daily() {
       'rule',
     ) +
     dailyWeek() +
+    (readOnly ? '' : '<div class="row"><small>선택한 날짜 · 내 초안과 확정 기록을 KPI → 업무 → 한 일 순으로 정리합니다.</small>' +
+      B(ic('copy') + 'Excel 한 셀로 복사', 'copyDaily()', 'btn compact') + '</div>') +
     '<p class="muted" id="dailyTaskStatus" role="status">' + esc(readOnly ? '' : dailyTaskStatus) + '</p>' +
     (readOnly
       ? ''

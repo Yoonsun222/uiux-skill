@@ -4,6 +4,7 @@ let dailyTaskRequest = 0
 
 async function loadDailyTasks() {
   const request = ++dailyTaskRequest
+  dailyTaskStatus = 'KPI 업무를 불러오는 중…'
   try {
     const [groups,tasks] = await Promise.all([workspaceApi.kpis(),workspaceApi.tasks()])
     const general = tasks.filter(task=>!task.kpi_no)

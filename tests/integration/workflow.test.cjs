@@ -372,6 +372,52 @@ test('admin and analyst workflow, concurrent drafts and recovery', {timeout:9000
   assert.deepEqual(errors,[]);
 });
 
+test('Daily copies my drafts and published work into one Excel cell', {timeout:45000}, async t=>{
+  const {browser,open,errors}=await workspaceFixture(t)
+  const p=await open(await browser.newContext())
+  const password=randomUUID()
+  await account(p,'setup',{login:'admin',name:'관리',password,confirm:password})
+  await newKpi(p,{no:'14',area:'R1',title:'RF 분석'})
+  await newTask(p,'14',{title:'RF 실험'})
+  await nav(p,'Daily')
+  await click(p,'새 Daily 행 추가')
+  const row=p.locator('.draftCard').first()
+  await row.locator('[data-draft-task]').selectOption({label:'RF 실험'})
+  await row.locator('textarea').first().fill('첫 실험')
+  await click(p,'이 행 확정하기')
+  await click(p,'확정하고 공개')
+  await p.locator('#approvedPanel').getByText('첫 실험').waitFor()
+  await click(p,'새 Daily 행 추가')
+  await row.locator('[data-draft-task]').selectOption({label:'RF 실험'})
+  await row.locator('textarea').first().fill('둘째 "실험"\n<확인>\tA')
+  await row.locator('textarea').nth(1).fill('정상')
+  await p.evaluate(()=>{
+    const saved=approvedRows.find(r=>r.body==='첫 실험')
+    approvedRows.push({...saved,author:'다른 사람'}, {...saved,work_date:'2000-01-01'}, {...saved,origin:'Excel'})
+    Object.defineProperty(navigator,'clipboard',{value:{async write([item]){
+      const html=await (await item.getType('text/html')).text()
+      const doc=new DOMParser().parseFromString(html,'text/html')
+      window.copied={html,cells:doc.querySelectorAll('td').length,plain:await (await item.getType('text/plain')).text()}
+    }}})
+  })
+  await click(p,'Excel 한 셀로 복사')
+  await p.waitForFunction(()=>window.copied)
+  const {html,cells,plain}=await p.evaluate(()=>window.copied)
+  assert.equal(cells,1)
+  assert.match(html,/&lt;확인&gt;/)
+  assert.equal(plain,'"■ [KPI] RF 분석\n  ▶ [Task] RF 실험\n    - 둘째 ""실험""\n      <확인>  A\n      ↳ 결과: 정상\n    - 첫 실험"')
+  await row.getByText('전체 화면 편집').click()
+  await p.waitForFunction(()=>!dailyTaskStatus)
+  await p.evaluate(()=>{window.copied=null})
+  await click(p,'이 행만 Excel로 복사')
+  await p.waitForFunction(()=>window.copied)
+  assert.equal(await p.evaluate(()=>window.copied.plain),plain.replace('\n    - 첫 실험',''))
+  await p.evaluate(()=>{navigator.clipboard.write=async()=>{throw new Error('denied')}})
+  await click(p,'이 행만 Excel로 복사')
+  assert.match(await p.locator('#dailyCopyText').inputValue(),/둘째 "실험"\n +<확인>/)
+  assert.deepEqual(errors,[])
+})
+
 test('condition inheritance, Daily snapshots, search scope and trash', {timeout:60000}, async t=>{
   const {browser,open,errors}=await workspaceFixture(t)
   const p=await open(await browser.newContext({viewport:{width:1366,height:768}}))
