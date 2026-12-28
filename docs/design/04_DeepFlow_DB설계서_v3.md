@@ -1,75 +1,51 @@
 # DeepFlow　04　데이터베이스 설계서 및 ERD
 
-**v3.0 · 2026.12.21 · 사내 PoC 설계안**　2개월 · 개발 1인 · 시범 사용자 5~10명
+**v3.1 · 2026.12.28 · 구현 기준 79bf9f6**　[현업 검수 매뉴얼](../operations/analyst-manual.md) · [시범 운영 계획](06_DeepFlow_PoC개발계획서_v3.md)
 
-## 논리 모델
+## 운영 데이터 구조
 
-Django ORM과 PostgreSQL을 가정한 구현 초안이다. 물리 DB는 서버 협의 후 결정한다. Daily·검색·기간별 현황은 같은 확정 활동을 조회한다. 초안과 이관 미확정 후보는 별도 저장한다.
+Python 앱은 SQLite 파일을 사용한다. 아래 표는 주요 저장 경로를 요약한다. 실제 열과 이전 버전 보완 처리는 [DB 초기화](../../backend/database/connection.py), [계정](../../backend/admin/accounts.py), [팀 기능](../../backend/work/team.py)을 따른다.
 
 ```mermaid
 erDiagram
-    AREA ||--o{ KPI : contains
-    AREA ||--o{ TASK : groups
-    KPI o|--o{ TASK : owns
-    TASK ||--o{ MEMBER : includes
-    ACCOUNT ||--o{ MEMBER : joins
-    TASK ||--o{ ACTIVITY : records
-    ACTIVITY ||--|{ REVISION : preserves
-    REVISION ||--o{ PERFORMER : credits
-    ACCOUNT ||--o{ PERFORMER : performs
-    REVISION ||--o{ CONDITION_GROUP : compares
-    CONDITION_GROUP ||--o{ TERM : holds
-    VOCAB o|--o{ TERM : identifies
-    REVISION ||--o{ EVIDENCE : cites
-    FILE_VERSION ||--o{ EVIDENCE : supports
-    DOCUMENT ||--|{ FILE_VERSION : versions
-    IMPORT_JOB ||--o{ FRAGMENT : splits
-    FRAGMENT o|--o{ REVISION : traces
+    kpi o|--o{ task : groups
+    account ||--o{ task_member : joins
+    task ||--o{ task_member : includes
+    account ||--o{ workspace_draft : owns
+    task o|--o{ workspace_record : records
+    workspace_record ||--o{ workspace_record_history : changes
+    batch ||--o{ fragment : splits
+    fragment o|--o| revision : traces
+    task ||--o{ activity : links
+    activity ||--o{ revision : versions
+    revision ||--o{ condition_term : indexes
+    task ||--o| task_schedule : schedules
+    task ||--o{ task_comment : receives
+    task ||--o{ knowledge_case : documents
+    account ||--o| dashboard_access : grants
 ```
 
-그림은 핵심 경로다. 아래 표에 지원 테이블을 포함한다. 모든 테이블은 별도 id 기본키와 created_at 시각을 갖는다. 기본키는 bigint, *_id는 참조 키, *_at은 시간대 포함 시각, *_date는 날짜, *_no는 별도 표기 없으면 정수, *_json은 JSONB다. 문자열은 text, 물음표는 NULL 허용이다. 업무일은 한국 날짜, 감사 시각은 UTC 저장을 제안한다.
+## 저장 계약과 확인 기준
 
-| 테이블 | 주요 컬럼 | 제약·용도 |
+| 경로 | 키와 데이터 | 점검할 사항 |
 |---|---|---|
-| ACCOUNT | login, display_name, role, active bool, sso_subject? | Django 사용자 모델 확장. login 고유, SSO 전환 후 ID 유지 |
-| AREA | name, source_sheet, active bool | 시트 원문과 정규화 명칭 보존 |
-| SCOPE | name, export_allowed bool | 승인 전 반출 기본 꺼짐. 영역 분류와 권한 범위는 별도 |
-| GRANT_ENTRY | scope_id, account_id, can_export bool | 범위와 계정 조합 고유. 다운로드는 범위와 사용자 양쪽 확인 |
-| KPI | area_id, scope_id, kpi_no text, title, start_date, end_date?, background?, request_json?, state, result?, source_fragment_id?, version int | kpi_no 전역 고유. 앞자리 0 보존. 종료일 ≥ 시작일 |
-| KPI_OWNER | kpi_id, account_id | 두 값 조합 고유 |
-| TASK | area_id, scope_id, kpi_id?, kind, title, objective, state, default_json?, result?, version int | 일반 업무만 KPI 생략. 소속 KPI가 있으면 영역·범위 동일 |
-| MEMBER | task_id, account_id, joined_at, left_at? | 활성 참여 중복 금지. 참여 이력 보존 |
-| ACTIVITY | task_id, creator_id?, origin, current_no, deleted_at? | 이관 시 원작성자 불명이면 NULL. 이관 실행자와 구별 |
-| REVISION | activity_id, rev_no, work_date, category, body, observation?, next_action?, outcome?, issue?, detail_json?, editor_id, fragment_id?, source_author?, date_basis | 활동·버전 고유, 확정 후 불변. detail에 방법·전처리·가설·판단 저장 |
-| PERFORMER | revision_id, account_id | 버전별 실제 수행자. 중복 금지 |
-| CONDITION_GROUP | revision_id, group_no, mode, label, period_start?, period_end?, data_type?, provenance, source_revision_id? | 버전·그룹 순번 고유. 공통값까지 펼친 실제 비교 단위 |
-| TERM | group_id, dimension, vocab_id?, raw_label, parent_term_id? | 호기·PM·Recipe·Step·센서·Lot·Wafer 속성. PM은 같은 그룹 호기 참조 |
-| VOCAB | dimension, context_key, name, state, external_key?, canonical_id? | 임시·정식 구분. 외부 ID 없이 생성 가능. 기준명 통합 시 원문 유지 |
-| DRAFT | author_id, task_id, activity_id?, client_key, base_no?, payload_json, updated_at | 사용자·클라이언트 키 고유. 개인 작성 중 데이터 |
-| REQUEST_LOG | actor_id, request_key, payload_digest, revision_id | 사용자·요청키 고유. 같은 키에 다른 본문을 쓰면 거절 |
-| DOCUMENT | scope_id, kpi_id?, task_id?, category, label | KPI·Task 중 한 소속만 허용. Input Sheet 및 최종은 KPI만 |
-| FILE_VERSION | document_id, rev_no, storage_key, original_name, digest, uploader_id | 문서·버전 고유. 저장 경로 직접 공개 금지 |
-| EVIDENCE | revision_id, file_version_id | 같은 범위이며 해당 과제 또는 업무에 속하는 파일만 참조 |
-| IMPORT_JOB | uploader_id, scope_id, file_digest, source_key, parser_version, mapping_json, state | 재시도 시 기존 배치를 재사용. 원본 통합 파일은 지정 이관자 전용 |
-| FRAGMENT | job_id, sheet, cell_range, part_no, raw_text, candidate_json, decision, reviewer_id?, reviewed_at?, target_task_id? | 배치·시트·셀·분할번호 고유. 검토 내역은 AUDIT에 추가 |
-| AUDIT | actor_id, entity_kind, entity_key, action, reason?, before_json?, after_json?, scope_id? | 생성·수정·상태·열람범위·이관·반출의 변경 증거. 민감 본문 복제 최소화 |
+| 계정·참여 | account의 login과 name 각각 고유, task_member는 account_id와 task_id 조합 | 역할·영역·참여를 각각 확인한다. dashboard_access는 추가 열람 권한이다. |
+| 과제·업무 | kpi.no는 문자열, task.id는 정수, task.kpi_no는 선택 | 일반 업무는 KPI 연결이 없다. work_profile에는 기본값과 삭제 표시가 있다. |
+| 개인 초안 | workspace_draft의 draft_id, account_id, area, version, payload | 계정과 영역별로 구분하고 버전 충돌, 발행 후 남은 초안 내용을 확인한다. |
+| 확정 Daily | workspace_record.draft_id 고유, work_date와 JSON 문자열 payload | 재시도 시 중복 발행을 확인한다. 수정 이력은 workspace_record_history의 record_id·version, previous_payload·reason으로 추적한다. |
+| Excel 원본 | batch.digest 고유, daily와 ledger는 BLOB, fragment는 배치·시트·셀·조각 번호 조합 고유 | fragment.decision과 audit에서 원문 판정을 확인한다. 동일 내용의 다른 파일은 별도 검토한다. |
+| 이관 이력 | activity → revision → condition_term, revision_owner, revision_kpi | revision은 활동별 버전이 고유하다. fragment_id로 원문을 찾는다. |
+| 첨부 | evidence의 kind·ref와 content BLOB, evidence_meta의 series·version | 동일 계열 내 버전 중복을 막는다. 복원 뒤 실제 파일 내용과 열람 범위까지 확인한다. |
+| 일정·지식 | task_schedule의 start_on·expected_end_on, knowledge_case의 source·source_version | 시작일이 마감일보다 늦을 수 없다. 원문별 사례는 한 건이며 등록 당시 버전과 최신 버전을 대조한다. |
+| 팀 운영 | task_comment의 mention·seen, weekly_setting과 weekly_delivery, monthly_progress | 수신자·영역·주 시작일별 전달 이력과 KPI별 월간 집계를 확인한다. |
 
-## 저장 계약
+## 조회와 복구 예시
 
-- 새 활동은 Task 잠금 및 권한 재확인 후 ACTIVITY, REVISION v1, 조건·참여자·근거, REQUEST_LOG, AUDIT을 한 트랜잭션으로 만든다. 확정 시 초안 삭제까지 함께 커밋한다.
-- 기존 활동 수정은 현재 버전과 base_no 비교 후 v+1을 추가한다. 현재 포인터는 같은 활동에서 유효한 버전만 가리키게 한다. 과거 버전 복원도 새 버전으로 남긴다. 재요청 조회는 갱신 충돌 판정보다 먼저 하되 현재 접근 권한을 확인한다.
-- KPI·Task는 version 검사와 AUDIT의 이전·이후 값으로 변경을 추적한다. 완료·재개에는 당시 요약과 근거 버전 ID를 남긴다. 상위 KPI가 닫히면 하위 쓰기를 막는다.
-- 대량 이관 시 업무·조건·원문 연결 및 조각 반영 표시를 하나의 트랜잭션으로 커밋한다. 두 검토자가 동일 조각을 확정하려 하면 먼저 확정된 결과를 보여 준다.
-- 검색 순서는 범위 제한 → 현재 활동 버전 선택 → 조건 그룹 단위 일치 → 활동 ID 중복 제거 → 정렬 및 페이지 분할이다. 작성자, 실제 수행자, 참여자 필터를 분리한다.
-- 권장 인덱스는 TASK(kpi_id,state), MEMBER(account_id,task_id), ACTIVITY(task_id,current_no), REVISION(work_date,activity_id), TERM(dimension,vocab_id,group_id), FRAGMENT(job_id,decision)이다. 자유문 검색은 표본으로 응답시간을 측정한 후 인덱스를 결정한다.
+[통합 이력](../../backend/daily/daily_records.py)에서 웹 기록의 activity_id는 음수, 이관 기록은 양수다. 웹 기록 41과 이관 활동 41은 각각 -41과 41이다. 검색 비교와 지식 사례 연결 시 부호를 유지한다. KPI 번호와도 구분한다.
 
-## 합성 저장 예시
+[한 셀 복사](../../frontend/daily/daily-copy.js)는 브라우저가 개인 초안과 작성자명이 일치하는 확정 Daily를 조합한다. 복사 자체로 DB에 새 활동을 추가하지 않는다.
 
-```json
-{"task_id":41,"base_no":1,"request_key":"demo-41-r2","work_date":"2026-12-21","category":"분석","body":"동일 Step에서 두 Recipe를 비교","performer_ids":[3,5],"groups":[{"mode":"recipe","equipment":"E1","pm":["P1"],"recipe":"A","step":["15"],"sensor":["RF Power"]},{"mode":"recipe","equipment":"E1","pm":["P1"],"recipe":"B","step":["15"],"sensor":["RF Power"]}]}
-```
-
-이 예시의 task_id는 내부 키다. KPI No.와 혼용하지 않는다. 각 그룹을 같은 버전 아래 별도 행으로 저장한다. 요청 본문에 작성자나 수정자 ID가 들어와도 세션에서 확정한다.
+백업에는 원본과 첨부가 포함될 수 있다. 별도 환경에서 복구한 다음 계정별 열람, 초안과 확정본, 이관 원문 좌표, 첨부 버전, 지식 사례 연결을 표본으로 비교한다. 운영 데이터와 백업은 공개 저장소에 올리지 않는다.
 
 ---
 
