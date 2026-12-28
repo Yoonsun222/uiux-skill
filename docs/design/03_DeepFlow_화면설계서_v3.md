@@ -2,6 +2,17 @@
 
 **v3.1 · 2026.12.28 · 구현 기준 79bf9f6**　[현업 검수 매뉴얼](../operations/analyst-manual.md) · [시범 운영 계획](06_DeepFlow_PoC개발계획서_v3.md)
 
+## 화면 모음
+
+[현재 화면 16종과 이전 시안](../../frontend/archive/README.md) · 가상 자료를 사용한 v6.2 실행 화면이다. 전체 화면 편집과 기록 비교처럼 한 업무에서 이어지는 화면도 별도로 캡처했다.
+
+| 검토 주제 | 실제 화면 |
+|---|---|
+| 작성과 보고 | [홈](../../frontend/archive/v6.2/home.png) · [Daily](../../frontend/archive/v6.2/daily.png) · [전체 화면 편집](../../frontend/archive/v6.2/editor.png) · [임시 저장](../../frontend/archive/v6.2/drafts.png) |
+| 과제와 업무 | [KPI 관리](../../frontend/archive/v6.2/kpi.png) · [KPI 상세](../../frontend/archive/v6.2/project.png) · [전체 업무](../../frontend/archive/v6.2/tasks.png) · [업무 상세](../../frontend/archive/v6.2/task.png) |
+| 분석과 재사용 | [탐색](../../frontend/archive/v6.2/search.png) · [기록 비교](../../frontend/archive/v6.2/compare.png) · [기간별 이력](../../frontend/archive/v6.2/history.png) · [지식 라이브러리](../../frontend/archive/v6.2/library.png) |
+| 일정과 운영 | [캘린더](../../frontend/archive/v6.2/calendar.png) · [팀장 대시보드](../../frontend/archive/v6.2/leader.png) · [이관](../../frontend/archive/v6.2/import.png) · [설정](../../frontend/archive/v6.2/settings.png) |
+
 ## 화면 이동
 
 팀 서버는 `/team/workspace`, 로컬 모드는 `/workspace`로 진입한다. 아래 번호는 검수용 화면 식별자다. 화면 전환은 [메뉴 코드](../../frontend/core/navigation.js)의 동작을 따른다. 권한과 실행 모드에 따라 보이는 메뉴가 달라진다.

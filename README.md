@@ -56,7 +56,7 @@ Windows 서버 한 대에서 [팀 서버 설치 안내](docs/operations/team-ser
 | 계정·활동 로그·백업 | [admin](frontend/admin/) | [계정과 로그](backend/admin/), [백업 및 복구](backend/admin/backups.py) |
 | Excel 이관 | [계정·이관 화면](frontend/web/) | [파싱과 승인](backend/migration/), [CLI](backend/migration/import_cli.py) |
 
-화면 스타일은 [styles](frontend/styles/)에서 관리합니다. 새 스크립트와 스타일을 추가할 때는 해당 기능 폴더에 넣고 메인 HTML에서 로드하세요. [예전 화면 시안](frontend/archive/)도 따로 볼 수 있습니다.
+화면 스타일은 [styles](frontend/styles/)에서 관리합니다. 새 스크립트와 스타일을 추가할 때는 해당 기능 폴더에 넣고 메인 HTML에서 로드하세요. [v6.2 실제 화면 16종](frontend/archive/README.md)에서 최신 화면과 이전 시안을 확인할 수 있습니다. 로컬에서는 `frontend/archive/index.html`을 열어 방향키로 이동하세요.
 
 ## 문서와 검증
 
